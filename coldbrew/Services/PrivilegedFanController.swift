@@ -1,0 +1,270 @@
+import Foundation
+
+@objc(ColdBrewSMCHelperProtocol)
+protocol ColdBrewSMCHelperProtocol {
+    func getVersion(withReply reply: @escaping (String) -> Void)
+    func setFanTargetRPM(fanIndex: Int, rpm: Double, withReply reply: @escaping (Bool, String?) -> Void)
+    func setFanAutomatic(fanIndex: Int, withReply reply: @escaping (Bool, String?) -> Void)
+    func restoreAllFansAutomatic(withReply reply: @escaping (Bool, String?) -> Void)
+}
+
+nonisolated enum FanControlError: Error, LocalizedError, Equatable {
+    case userCancelled
+    case helperMissingFromBundle
+    case invalidBundlePath
+    case installationFailed(String)
+    case xpcFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .userCancelled:
+            return "Permissão de administrador cancelada."
+        case .helperMissingFromBundle:
+            return "O ajudante privilegiado do Cold Brew não foi encontrado no pacote do app."
+        case .invalidBundlePath:
+            return "Caminho inválido do pacote do aplicativo."
+        case .installationFailed(let detail):
+            return "Não foi possível instalar o serviço de ventoinhas: \(detail)"
+        case .xpcFailed(let detail):
+            return "Falha ao aplicar rotação nas ventoinhas: \(detail)"
+        }
+    }
+}
+
+protocol FanControlBackend: Sendable {
+    func ensureAuthorized() async throws
+    func setFanRPM(fanIndex: Int, rpm: Double) async throws
+    func setFanAutomatic(fanIndex: Int) async throws
+    func restoreAllAutomatic() async throws
+}
+
+final class XPCPrivilegedFanController: FanControlBackend, @unchecked Sendable {
+    private static let machServiceName = "rvsoftlab.coldbrew.smc-helper"
+    private static let expectedVersion = "1.0.0"
+    private static let installedHelperPath = "/Library/PrivilegedHelperTools/rvsoftlab.coldbrew.smc-helper"
+    private static let launchDaemonPlistPath = "/Library/LaunchDaemons/rvsoftlab.coldbrew.smc-helper.plist"
+
+    private let lock = NSLock()
+    private var connection: NSXPCConnection?
+
+    func ensureAuthorized() async throws {
+        if await isCurrentHelperReady() {
+            return
+        }
+        try await installHelperWithAdminPrompt()
+        guard await isCurrentHelperReady() else {
+            throw FanControlError.installationFailed("O serviço instalado não respondeu ao ping inicial.")
+        }
+    }
+
+    func setFanRPM(fanIndex: Int, rpm: Double) async throws {
+        try await callBoolMethod { proxy, reply in
+            proxy.setFanTargetRPM(fanIndex: fanIndex, rpm: rpm, withReply: reply)
+        }
+    }
+
+    func setFanAutomatic(fanIndex: Int) async throws {
+        try await callBoolMethod { proxy, reply in
+            proxy.setFanAutomatic(fanIndex: fanIndex, withReply: reply)
+        }
+    }
+
+    func restoreAllAutomatic() async throws {
+        try await callBoolMethod { proxy, reply in
+            proxy.restoreAllFansAutomatic(withReply: reply)
+        }
+    }
+
+    // MARK: - XPC & Installation
+
+    private func isCurrentHelperReady() async -> Bool {
+        guard FileManager.default.isExecutableFile(atPath: Self.installedHelperPath) else {
+            return false
+        }
+        let version: String? = await withCheckedContinuation { continuation in
+            let conn = activeConnection()
+            var finished = false
+            let finishLock = NSLock()
+            let complete: (String?) -> Void = { value in
+                finishLock.lock()
+                defer { finishLock.unlock() }
+                guard !finished else { return }
+                finished = true
+                continuation.resume(returning: value)
+            }
+
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 1.5) {
+                complete(nil)
+            }
+
+            let proxy = conn.remoteObjectProxyWithErrorHandler { _ in
+                complete(nil)
+            } as? ColdBrewSMCHelperProtocol
+
+            guard let proxy else {
+                complete(nil)
+                return
+            }
+
+            proxy.getVersion { version in
+                complete(version)
+            }
+        }
+        return version == Self.expectedVersion
+    }
+
+    private func callBoolMethod(
+        _ invoke: @escaping (ColdBrewSMCHelperProtocol, @escaping (Bool, String?) -> Void) -> Void
+    ) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let conn = activeConnection()
+            var finished = false
+            let finishLock = NSLock()
+            let complete: (Result<Void, Error>) -> Void = { result in
+                finishLock.lock()
+                defer { finishLock.unlock() }
+                guard !finished else { return }
+                finished = true
+                continuation.resume(with: result)
+            }
+
+            let proxy = conn.remoteObjectProxyWithErrorHandler { error in
+                complete(.failure(FanControlError.xpcFailed(error.localizedDescription)))
+            } as? ColdBrewSMCHelperProtocol
+
+            guard let proxy else {
+                complete(.failure(FanControlError.xpcFailed("Interface XPC indisponível.")))
+                return
+            }
+
+            invoke(proxy) { success, message in
+                if success {
+                    complete(.success(()))
+                } else {
+                    complete(.failure(FanControlError.xpcFailed(message ?? "Erro desconhecido.")))
+                }
+            }
+        }
+    }
+
+    private func activeConnection() -> NSXPCConnection {
+        lock.withLock {
+            if let existing = connection {
+                return existing
+            }
+            let conn = NSXPCConnection(machServiceName: Self.machServiceName, options: .privileged)
+            conn.remoteObjectInterface = NSXPCInterface(with: ColdBrewSMCHelperProtocol.self)
+            conn.invalidationHandler = { [weak self] in
+                self?.lock.withLock {
+                    self?.connection = nil
+                }
+            }
+            conn.interruptionHandler = { [weak self] in
+                self?.lock.withLock {
+                    self?.connection = nil
+                }
+            }
+            conn.resume()
+            connection = conn
+            return conn
+        }
+    }
+
+    private func resetConnection() {
+        lock.withLock {
+            connection?.invalidate()
+            connection = nil
+        }
+    }
+
+    @MainActor
+    private func installHelperWithAdminPrompt() async throws {
+        let bundlePath = Bundle.main.bundlePath
+        let helperSource = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Helpers/coldbrew-smc-helper")
+            .path
+
+        guard helperSource.hasPrefix(bundlePath),
+              !helperSource.contains("\0"),
+              !helperSource.contains("\n"),
+              !helperSource.contains("\r") else {
+            throw FanControlError.invalidBundlePath
+        }
+
+        guard FileManager.default.isExecutableFile(atPath: helperSource) else {
+            throw FanControlError.helperMissingFromBundle
+        }
+
+        let plistContent = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Label</key>
+            <string>\(Self.machServiceName)</string>
+            <key>ProgramArguments</key>
+            <array>
+                <string>\(Self.installedHelperPath)</string>
+            </array>
+            <key>MachServices</key>
+            <dict>
+                <key>\(Self.machServiceName)</key>
+                <true/>
+            </dict>
+            <key>RunAtLoad</key>
+            <false/>
+        </dict>
+        </plist>
+        """
+
+        let tempPlistURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coldbrew-helper-\(UUID().uuidString).plist")
+        try plistContent.write(to: tempPlistURL, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tempPlistURL) }
+
+        let escapedSource = shellSingleQuoted(helperSource)
+        let escapedTempPlist = shellSingleQuoted(tempPlistURL.path)
+        let escapedTarget = shellSingleQuoted(Self.installedHelperPath)
+        let escapedLaunchPlist = shellSingleQuoted(Self.launchDaemonPlistPath)
+        let escapedService = shellSingleQuoted("system/\(Self.machServiceName)")
+
+        let shellCommand = [
+            "mkdir -p /Library/PrivilegedHelperTools /Library/LaunchDaemons",
+            "install -m 755 -o root -g wheel \(escapedSource) \(escapedTarget)",
+            "install -m 644 -o root -g wheel \(escapedTempPlist) \(escapedLaunchPlist)",
+            "launchctl bootout \(escapedService) >/dev/null 2>&1 || true",
+            "launchctl bootstrap system \(escapedLaunchPlist)"
+        ].joined(separator: " && ")
+
+        let appleScriptSource = """
+        do shell script "\(appleScriptStringEscaped(shellCommand))" with administrator privileges with prompt "O Cold Brew precisa de permissão de administrador para controlar as ventoinhas do Mac."
+        """
+
+        guard let script = NSAppleScript(source: appleScriptSource) else {
+            throw FanControlError.installationFailed("Falha ao preparar o pedido de autorização.")
+        }
+
+        var errorInfo: NSDictionary?
+        let result = script.executeAndReturnError(&errorInfo)
+        if let errorInfo {
+            let errorNumber = errorInfo[NSAppleScript.errorNumber] as? Int
+            if errorNumber == -128 {
+                throw FanControlError.userCancelled
+            }
+            let message = (errorInfo[NSAppleScript.errorMessage] as? String) ?? "Erro \(errorNumber ?? -1)"
+            throw FanControlError.installationFailed(message)
+        }
+        _ = result
+        resetConnection()
+    }
+
+    private func shellSingleQuoted(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private func appleScriptStringEscaped(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}

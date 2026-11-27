@@ -6,6 +6,10 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		9A00000930BA13D600122919 /* coldbrew-smc-helper in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 9A00000130BA13D600122919 /* coldbrew-smc-helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		8C4EE2F130BA13D600122919 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,12 +25,34 @@
 			remoteGlobalIDString = 8C4EE2E230BA13D500122919;
 			remoteInfo = coldbrew;
 		};
+		9A00000730BA13D600122919 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8C4EE2DB30BA13D500122919 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9A00000330BA13D600122919;
+			remoteInfo = "coldbrew-smc-helper";
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		9A00000A30BA13D600122919 /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				9A00000930BA13D600122919 /* coldbrew-smc-helper in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		8C4EE2E330BA13D500122919 /* coldbrew.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = coldbrew.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8C4EE2F030BA13D600122919 /* coldbrewTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = coldbrewTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8C4EE2FA30BA13D600122919 /* coldbrewUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = coldbrewUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9A00000130BA13D600122919 /* coldbrew-smc-helper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "coldbrew-smc-helper"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -43,6 +69,11 @@
 		8C4EE2FD30BA13D600122919 /* coldbrewUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = coldbrewUITests;
+			sourceTree = "<group>";
+		};
+		9A00000230BA13D600122919 /* coldbrew-smc-helper */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "coldbrew-smc-helper";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -63,6 +94,11 @@
 			files = (
 			);
 		};
+		9A00000530BA13D600122919 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -70,6 +106,7 @@
 			isa = PBXGroup;
 			children = (
 				8C4EE2E530BA13D500122919 /* coldbrew */,
+				9A00000230BA13D600122919 /* coldbrew-smc-helper */,
 				8C4EE2F330BA13D600122919 /* coldbrewTests */,
 				8C4EE2FD30BA13D600122919 /* coldbrewUITests */,
 				8C4EE2E430BA13D500122919 /* Products */,
@@ -82,6 +119,7 @@
 				8C4EE2E330BA13D500122919 /* coldbrew.app */,
 				8C4EE2F030BA13D600122919 /* coldbrewTests.xctest */,
 				8C4EE2FA30BA13D600122919 /* coldbrewUITests.xctest */,
+				9A00000130BA13D600122919 /* coldbrew-smc-helper */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -96,8 +134,12 @@
 				8C4EE2DF30BA13D500122919 /* Sources */,
 				8C4EE2E030BA13D500122919 /* Frameworks */,
 				8C4EE2E130BA13D500122919 /* Resources */,
+				9A00000A30BA13D600122919 /* Embed Helpers */,
 			);
 			buildRules = (
+			);
+			dependencies = (
+				9A00000830BA13D600122919 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				8C4EE2E530BA13D500122919 /* coldbrew */,
@@ -149,6 +191,25 @@
 			productReference = 8C4EE2FA30BA13D600122919 /* coldbrewUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		9A00000330BA13D600122919 /* coldbrew-smc-helper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9A00000B30BA13D600122919 /* Build configuration list for PBXNativeTarget "coldbrew-smc-helper" */;
+			buildPhases = (
+				9A00000430BA13D600122919 /* Sources */,
+				9A00000530BA13D600122919 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				9A00000230BA13D600122919 /* coldbrew-smc-helper */,
+			);
+			name = "coldbrew-smc-helper";
+			productName = "coldbrew-smc-helper";
+			productReference = 9A00000130BA13D600122919 /* coldbrew-smc-helper */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -170,6 +231,9 @@
 						CreatedOnToolsVersion = 27.1;
 						TestTargetID = 8C4EE2E230BA13D500122919;
 					};
+					9A00000330BA13D600122919 = {
+						CreatedOnToolsVersion = 27.1;
+					};
 				};
 			};
 			buildConfigurationList = 8C4EE2DE30BA13D500122919 /* Build configuration list for PBXProject "coldbrew" */;
@@ -187,6 +251,7 @@
 			projectRoot = "";
 			targets = (
 				8C4EE2E230BA13D500122919 /* coldbrew */,
+				9A00000330BA13D600122919 /* coldbrew-smc-helper */,
 				8C4EE2EF30BA13D600122919 /* coldbrewTests */,
 				8C4EE2F930BA13D600122919 /* coldbrewUITests */,
 			);
@@ -227,6 +292,11 @@
 			files = (
 			);
 		};
+		9A00000430BA13D600122919 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -239,6 +309,11 @@
 			isa = PBXTargetDependency;
 			target = 8C4EE2E230BA13D500122919 /* coldbrew */;
 			targetProxy = 8C4EE2FB30BA13D600122919 /* PBXContainerItemProxy */;
+		};
+		9A00000830BA13D600122919 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9A00000330BA13D600122919 /* coldbrew-smc-helper */;
+			targetProxy = 9A00000730BA13D600122919 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -372,11 +447,11 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = L7N8688LFJ;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -385,7 +460,6 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rvsoftlab.coldbrew;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -404,11 +478,11 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = L7N8688LFJ;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -417,7 +491,6 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rvsoftlab.coldbrew;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -507,6 +580,42 @@
 			};
 			name = Release;
 		};
+		9A00000C30BA13D600122919 /* Debug configuration for PBXNativeTarget "coldbrew-smc-helper" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = L7N8688LFJ;
+				ENABLE_HARDENED_RUNTIME = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "rvsoftlab.coldbrew.smc-helper";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		9A00000D30BA13D600122919 /* Release configuration for PBXNativeTarget "coldbrew-smc-helper" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = L7N8688LFJ;
+				ENABLE_HARDENED_RUNTIME = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "rvsoftlab.coldbrew.smc-helper";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -539,6 +648,14 @@
 			buildConfigurations = (
 				8C4EE30930BA13D600122919 /* Debug configuration for PBXNativeTarget "coldbrewUITests" */,
 				8C4EE30A30BA13D600122919 /* Release configuration for PBXNativeTarget "coldbrewUITests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		9A00000B30BA13D600122919 /* Build configuration list for PBXNativeTarget "coldbrew-smc-helper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9A00000C30BA13D600122919 /* Debug configuration for PBXNativeTarget "coldbrew-smc-helper" */,
+				9A00000D30BA13D600122919 /* Release configuration for PBXNativeTarget "coldbrew-smc-helper" */,
 			);
 			defaultConfigurationName = Release;
 		};
