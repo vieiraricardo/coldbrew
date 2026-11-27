@@ -107,6 +107,28 @@ struct CheckmarkIcon: View {
     }
 }
 
+struct ChevronLeftIcon: View {
+    var size: CGFloat = 12
+    var color: Color = ColdBrewTheme.textPrimary
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height) / 12.0
+            let scale = CGAffineTransform(scaleX: s, y: s)
+            var p = Path()
+            p.move(to: CGPoint(x: 7.5, y: 2.5))
+            p.addLine(to: CGPoint(x: 4.0, y: 6.0))
+            p.addLine(to: CGPoint(x: 7.5, y: 9.5))
+            context.stroke(
+                p.applying(scale),
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 1.4 * s, lineCap: .round, lineJoin: .round)
+            )
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 struct ChevronRightIcon: View {
     var size: CGFloat = 10
     var color: Color = ColdBrewTheme.textSecondary
@@ -267,9 +289,28 @@ struct SensorRowIcon: View {
                 let led = Path(ellipseIn: CGRect(x: 11 - 0.8, y: 9.5 - 0.8, width: 1.6, height: 1.6)).applying(scale)
                 context.fill(led, with: .color(color))
 
-            default:
-                let dot = Path(ellipseIn: CGRect(x: 5.5, y: 5.5, width: 5, height: 5)).applying(scale)
-                context.stroke(dot, with: .color(color), style: StrokeStyle(lineWidth: 1.2 * s))
+            case .wireless:
+                let sx = canvasSize.width / 16.0
+                let sy = (canvasSize.height * (11.0 / 13.0)) / 12.0
+                let yPad = (canvasSize.height - (12.0 * sy)) / 2.0
+                let transform = CGAffineTransform(scaleX: sx, y: sy).translatedBy(x: 0, y: yPad / max(sy, 0.01))
+                let wifiStyle = StrokeStyle(lineWidth: 1.25 * sx, lineCap: .round)
+
+                var outerArc = Path()
+                outerArc.move(to: CGPoint(x: 1.8, y: 4.4))
+                outerArc.addCurve(to: CGPoint(x: 14.2, y: 4.4), control1: CGPoint(x: 5.2, y: 1.2), control2: CGPoint(x: 10.8, y: 1.2))
+                context.stroke(outerArc.applying(transform), with: .color(color), style: wifiStyle)
+
+                var innerArc = Path()
+                innerArc.move(to: CGPoint(x: 4.4, y: 7.1))
+                innerArc.addCurve(to: CGPoint(x: 11.6, y: 7.1), control1: CGPoint(x: 6.4, y: 5.3), control2: CGPoint(x: 9.6, y: 5.3))
+                context.stroke(innerArc.applying(transform), with: .color(color), style: wifiStyle)
+
+                let dot = Path(ellipseIn: CGRect(x: 8 - 1.1, y: 9.8 - 1.1, width: 2.2, height: 2.2)).applying(transform)
+                context.fill(dot, with: .color(color))
+
+            case .airflow, .battery, .trackpad, .other:
+                break
             }
         }
         .frame(width: size, height: size)

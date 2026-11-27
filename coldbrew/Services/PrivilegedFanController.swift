@@ -1,7 +1,7 @@
 import Foundation
 
 @objc(ColdBrewSMCHelperProtocol)
-protocol ColdBrewSMCHelperProtocol {
+nonisolated protocol ColdBrewSMCHelperProtocol {
     func getVersion(withReply reply: @escaping (String) -> Void)
     func setFanTargetRPM(fanIndex: Int, rpm: Double, withReply reply: @escaping (Bool, String?) -> Void)
     func setFanAutomatic(fanIndex: Int, withReply reply: @escaping (Bool, String?) -> Void)
@@ -31,14 +31,35 @@ nonisolated enum FanControlError: Error, LocalizedError, Equatable {
     }
 }
 
-protocol FanControlBackend: Sendable {
+nonisolated final class OnceGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var didFire = false
+
+    func tryEnter() -> Bool {
+        lock.withLock {
+            guard !didFire else { return false }
+            didFire = true
+            return true
+        }
+    }
+}
+
+nonisolated final class WeakReference<Object: AnyObject>: @unchecked Sendable {
+    weak var value: Object?
+
+    init(_ value: Object?) {
+        self.value = value
+    }
+}
+
+nonisolated protocol FanControlBackend: Sendable {
     func ensureAuthorized() async throws
     func setFanRPM(fanIndex: Int, rpm: Double) async throws
     func setFanAutomatic(fanIndex: Int) async throws
     func restoreAllAutomatic() async throws
 }
 
-final class XPCPrivilegedFanController: FanControlBackend, @unchecked Sendable {
+nonisolated final class XPCPrivilegedFanController: FanControlBackend, @unchecked Sendable {
     private static let machServiceName = "rvsoftlab.coldbrew.smc-helper"
     private static let expectedVersion = "1.0.0"
     private static let installedHelperPath = "/Library/PrivilegedHelperTools/rvsoftlab.coldbrew.smc-helper"
@@ -70,7 +91,7 @@ final class XPCPrivilegedFanController: FanControlBackend, @unchecked Sendable {
     }
 
     func restoreAllAutomatic() async throws {
-        try await callBoolMethod { proxy, reply in
+        try await callBoolMethod(timeoutSeconds: 1.5) { proxy, reply in
             proxy.restoreAllFansAutomatic(withReply: reply)
         }
     }
@@ -83,13 +104,9 @@ final class XPCPrivilegedFanController: FanControlBackend, @unchecked Sendable {
         }
         let version: String? = await withCheckedContinuation { continuation in
             let conn = activeConnection()
-            var finished = false
-            let finishLock = NSLock()
-            let complete: (String?) -> Void = { value in
-                finishLock.lock()
-                defer { finishLock.unlock() }
-                guard !finished else { return }
-                finished = true
+            let gate = OnceGate()
+            let complete: @Sendable (String?) -> Void = { value in
+                guard gate.tryEnter() else { return }
                 continuation.resume(returning: value)
             }
 
@@ -114,34 +131,42 @@ final class XPCPrivilegedFanController: FanControlBackend, @unchecked Sendable {
     }
 
     private func callBoolMethod(
+        timeoutSeconds: TimeInterval = 2.0,
         _ invoke: @escaping (ColdBrewSMCHelperProtocol, @escaping (Bool, String?) -> Void) -> Void
     ) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let conn = activeConnection()
-            var finished = false
-            let finishLock = NSLock()
-            let complete: (Result<Void, Error>) -> Void = { result in
-                finishLock.lock()
-                defer { finishLock.unlock() }
-                guard !finished else { return }
-                finished = true
+            let gate = OnceGate()
+            let selfRef = WeakReference(self)
+            let complete: @Sendable (Result<Void, Error>, Bool) -> Void = { result, resetOnFinish in
+                guard gate.tryEnter() else { return }
+                if resetOnFinish {
+                    selfRef.value?.resetConnection()
+                }
                 continuation.resume(with: result)
             }
 
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeoutSeconds) {
+                complete(
+                    .failure(FanControlError.xpcFailed("Tempo esgotado ao comunicar com o serviço de ventoinhas.")),
+                    true
+                )
+            }
+
             let proxy = conn.remoteObjectProxyWithErrorHandler { error in
-                complete(.failure(FanControlError.xpcFailed(error.localizedDescription)))
+                complete(.failure(FanControlError.xpcFailed(error.localizedDescription)), false)
             } as? ColdBrewSMCHelperProtocol
 
             guard let proxy else {
-                complete(.failure(FanControlError.xpcFailed("Interface XPC indisponível.")))
+                complete(.failure(FanControlError.xpcFailed("Interface XPC indisponível.")), false)
                 return
             }
 
             invoke(proxy) { success, message in
                 if success {
-                    complete(.success(()))
+                    complete(.success(()), false)
                 } else {
-                    complete(.failure(FanControlError.xpcFailed(message ?? "Erro desconhecido.")))
+                    complete(.failure(FanControlError.xpcFailed(message ?? "Erro desconhecido.")), false)
                 }
             }
         }

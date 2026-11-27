@@ -4,17 +4,44 @@ struct ColdBrewPopoverView: View {
     @Bindable var store: ColdBrewStore
     var onOpenSensors: (() -> Void)?
     var onOpenPreferences: (() -> Void)?
+    var onLayoutChange: (() -> Void)? = nil
     var onQuit: () -> Void
     var useLiveGlassBackdrop: Bool = true
 
+    @Namespace private var controlNamespace
+
     var body: some View {
         VStack(spacing: 0) {
-            headerSection
-            heroTelemetrySection
-            fanModeSelectorSection
-            modeDetailSection
-            awakeSection
-            sensorsSection
+            ZStack(alignment: .top) {
+                switch store.activePopoverPage {
+                case .overview:
+                    VStack(spacing: 0) {
+                        headerSection
+                        heroTelemetrySection
+                        fanModeSelectorSection
+                        modeDetailSection
+                        awakeSection
+                        sensorsSection
+                    }
+                    .transition(
+                        .asymmetric(
+                            insertion: .offset(x: -56).combined(with: .opacity),
+                            removal: .offset(x: -56).combined(with: .opacity)
+                        )
+                    )
+                case .sensors:
+                    SensorsDetailView(store: store)
+                        .transition(
+                            .asymmetric(
+                                insertion: .move(edge: .trailing).combined(with: .opacity),
+                                removal: .move(edge: .trailing).combined(with: .opacity)
+                            )
+                        )
+                }
+            }
+            .clipped()
+            .animation(.spring(response: 0.30, dampingFraction: 0.88), value: store.activePopoverPage)
+
             footerSection
         }
         .frame(width: ColdBrewTheme.popoverWidth)
@@ -45,6 +72,24 @@ struct ColdBrewPopoverView: View {
                 .allowsHitTesting(false)
         }
         .environment(\.colorScheme, .dark)
+        .onChange(of: store.activePopoverPage) { _, _ in
+            onLayoutChange?()
+        }
+        .onChange(of: store.fanMode) { _, _ in
+            onLayoutChange?()
+        }
+        .onChange(of: store.awakeManager.isActive) { _, _ in
+            onLayoutChange?()
+        }
+        .onChange(of: store.authErrorMessage) { _, _ in
+            onLayoutChange?()
+        }
+        .onChange(of: store.isAuthorizing) { _, _ in
+            onLayoutChange?()
+        }
+        .onChange(of: store.safetyOverrideActive) { _, _ in
+            onLayoutChange?()
+        }
     }
 
     // MARK: - 1. Header
@@ -86,7 +131,14 @@ struct ColdBrewPopoverView: View {
     // MARK: - 2. Hero Telemetry
 
     private var heroTelemetrySection: some View {
-        VStack(spacing: 10) {
+        let heroTempText = store.telemetry.isAvailable
+            ? ColdBrewFormatter.temperatureWhole(store.telemetry.cpuTemperatureC, unit: store.temperatureUnit)
+            : "--"
+        let heroRPMText = store.telemetry.fans.isEmpty
+            ? "--"
+            : ColdBrewFormatter.rpmGrouped(store.telemetry.averageFanRPM)
+
+        return VStack(spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("CPU / SOC")
@@ -95,11 +147,13 @@ struct ColdBrewPopoverView: View {
                         .foregroundStyle(ColdBrewTheme.textSecondary)
 
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(store.telemetry.isAvailable ? ColdBrewFormatter.temperatureWhole(store.telemetry.cpuTemperatureC) : "--")
+                        Text(heroTempText)
                             .font(ColdBrewFont.mono(32, weight: .medium))
                             .tracking(-1.28)
                             .foregroundStyle(ColdBrewTheme.textPrimary)
-                        Text("°C")
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.25), value: heroTempText)
+                        Text(store.temperatureUnit.symbol)
                             .font(ColdBrewFont.mono(16))
                             .foregroundStyle(ColdBrewTheme.textSecondary)
                     }
@@ -114,10 +168,12 @@ struct ColdBrewPopoverView: View {
                         .foregroundStyle(ColdBrewTheme.textSecondary)
 
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(store.telemetry.fans.isEmpty ? "--" : ColdBrewFormatter.rpmGrouped(store.telemetry.averageFanRPM))
+                        Text(heroRPMText)
                             .font(ColdBrewFont.mono(22, weight: .medium))
                             .tracking(-0.66)
                             .foregroundStyle(ColdBrewTheme.textPrimary)
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.25), value: heroRPMText)
                         Text("RPM")
                             .font(ColdBrewFont.mono(11, weight: .medium))
                             .foregroundStyle(ColdBrewTheme.textSecondary)
@@ -127,6 +183,8 @@ struct ColdBrewPopoverView: View {
                         .font(ColdBrewFont.mono(11))
                         .foregroundStyle(ColdBrewTheme.textSecondary)
                         .lineLimit(1)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.25), value: store.fanSplitSubtitle)
                 }
             }
 
@@ -149,12 +207,13 @@ struct ColdBrewPopoverView: View {
                                 )
                             )
                             .frame(width: max(fillWidth, 6), height: 4)
+                            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: store.telemetry.thermalBarProgress)
                     }
                 }
                 .frame(height: 4)
 
                 HStack {
-                    Text("40°C")
+                    Text(ColdBrewFormatter.temperatureWithUnit(40, unit: store.temperatureUnit))
                         .font(ColdBrewFont.mono(10))
                         .foregroundStyle(ColdBrewTheme.textMonoMuted)
                     Spacer()
@@ -162,8 +221,10 @@ struct ColdBrewPopoverView: View {
                         .font(ColdBrewFont.sans(11))
                         .foregroundStyle(ColdBrewTheme.textSecondary)
                         .lineLimit(1)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.22), value: store.thermalScaleDescription)
                     Spacer()
-                    Text("95°C")
+                    Text(ColdBrewFormatter.temperatureWithUnit(95, unit: store.temperatureUnit))
                         .font(ColdBrewFont.mono(10))
                         .foregroundStyle(ColdBrewTheme.textMonoMuted)
                 }
@@ -197,14 +258,23 @@ struct ColdBrewPopoverView: View {
                                             .strokeBorder(ColdBrewTheme.borderActiveSegment, lineWidth: 1)
                                     }
                                     .shadow(color: Color.black.opacity(0.28), radius: 4, y: 2)
+                                    .matchedGeometryEffect(id: "fanModePill", in: controlNamespace)
                             }
                         }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(
+                    ColdBrewInteractiveButtonStyle(
+                        cornerRadius: 7,
+                        pressScale: 0.97,
+                        hoverFillOpacity: isSelected ? 0.03 : 0.06,
+                        pressFillOpacity: 0.10
+                    )
+                )
                 .disabled(store.isAuthorizing)
             }
         }
+        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: store.fanMode)
         .padding(3)
         .background {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -222,16 +292,21 @@ struct ColdBrewPopoverView: View {
 
     private var modeDetailSection: some View {
         VStack(spacing: 8) {
-            Group {
+            ZStack(alignment: .top) {
                 switch store.fanMode {
                 case .automatic:
                     automaticModeWell
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 case .smart:
                     smartModeWell
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 case .manual:
                     manualModeWell
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
             }
+            .clipped()
+            .animation(.spring(response: 0.28, dampingFraction: 0.88), value: store.fanMode)
 
             if let message = inlineStatusMessage {
                 HStack(spacing: 6) {
@@ -254,8 +329,10 @@ struct ColdBrewPopoverView: View {
                                 .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
                         }
                 }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: inlineStatusMessage)
         .padding(.horizontal, 18)
         .padding(.bottom, 14)
     }
@@ -265,7 +342,11 @@ struct ColdBrewPopoverView: View {
             return "Solicitando permissão de administrador…"
         }
         if store.safetyOverrideActive {
-            return "Proteção térmica: modo automático retomado acima de 92°C."
+            let thresholdText = ColdBrewFormatter.temperatureWithUnit(
+                ColdBrewStore.defaultSafetyThresholdC,
+                unit: store.temperatureUnit
+            )
+            return "Proteção térmica: modo automático retomado acima de \(thresholdText)."
         }
         return store.authErrorMessage
     }
@@ -335,9 +416,10 @@ struct ColdBrewPopoverView: View {
                                 .foregroundStyle(ColdBrewTheme.textPrimary)
                             ChevronRightIcon(size: 10, color: ColdBrewTheme.textPrimary)
                         }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 6, verticalPadding: 3))
+                    .padding(.trailing, -6)
+                    .padding(.vertical, -3)
                 }
             }
         }
@@ -388,7 +470,8 @@ struct ColdBrewPopoverView: View {
             SmartCurveChartView(
                 cpuTemperatureC: store.telemetry.cpuTemperatureC,
                 profile: store.smartProfile,
-                deltaRPM: store.smartDeltaRPM
+                deltaRPM: store.smartDeltaRPM,
+                unit: store.temperatureUnit
             )
 
             HStack {
@@ -415,15 +498,25 @@ struct ColdBrewPopoverView: View {
                                         }
                                 }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(
+                            ColdBrewInteractiveButtonStyle(
+                                cornerRadius: 6,
+                                pressScale: 0.95,
+                                hoverFillOpacity: isSelected ? 0.04 : 0.06,
+                                pressFillOpacity: 0.11
+                            )
+                        )
                     }
                 }
+                .animation(.spring(response: 0.22, dampingFraction: 0.84), value: store.smartProfile)
 
                 Spacer()
 
-                Text("Início \(Int(store.smartProfile.startTemperatureC))°C")
+                Text("Início \(ColdBrewFormatter.temperatureWithUnit(store.smartProfile.startTemperatureC, unit: store.temperatureUnit))")
                     .font(ColdBrewFont.mono(11))
                     .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.20), value: store.smartProfile)
             }
             .padding(.top, 2)
         }
@@ -452,6 +545,7 @@ struct ColdBrewPopoverView: View {
                         HStack(spacing: 5) {
                             if store.fansSynchronized {
                                 CheckmarkIcon(size: 10)
+                                    .transition(.scale(scale: 0.6).combined(with: .opacity))
                             }
                             Text("Sincronizadas")
                                 .font(ColdBrewFont.sans(11, weight: .medium))
@@ -471,21 +565,33 @@ struct ColdBrewPopoverView: View {
                                 }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(
+                        ColdBrewInteractiveButtonStyle(
+                            cornerRadius: 6,
+                            pressScale: 0.95,
+                            hoverFillOpacity: 0.06,
+                            pressFillOpacity: 0.11
+                        )
+                    )
+                    .animation(.spring(response: 0.22, dampingFraction: 0.82), value: store.fansSynchronized)
                 }
             }
 
             ForEach(Array(store.telemetry.fans.enumerated()), id: \.element.id) { idx, fan in
                 let target = idx < store.manualTargetRPMs.count ? store.manualTargetRPMs[idx] : fan.currentRPM
+                let targetText = "\(ColdBrewFormatter.rpmGrouped(target)) RPM"
+
                 VStack(spacing: 7) {
                     HStack {
                         Text(fan.label)
                             .font(ColdBrewFont.sans(12, weight: .medium))
                             .foregroundStyle(ColdBrewTheme.textSecondary)
                         Spacer()
-                        Text("\(ColdBrewFormatter.rpmGrouped(target)) RPM")
+                        Text(targetText)
                             .font(ColdBrewFont.mono(12, weight: .medium))
                             .foregroundStyle(ColdBrewTheme.textPrimary)
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.16), value: targetText)
                     }
 
                     ColdBrewSlider(
@@ -530,9 +636,17 @@ struct ColdBrewPopoverView: View {
                                 }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(
+                        ColdBrewInteractiveButtonStyle(
+                            cornerRadius: 7,
+                            pressScale: 0.95,
+                            hoverFillOpacity: isSelected ? 0.04 : 0.06,
+                            pressFillOpacity: 0.11
+                        )
+                    )
                 }
             }
+            .animation(.spring(response: 0.22, dampingFraction: 0.84), value: store.manualTargetRPMs)
             .padding(.top, 2)
         }
         .padding(.top, 13)
@@ -586,6 +700,8 @@ struct ColdBrewPopoverView: View {
                             Text(store.awakeManager.formattedRemaining)
                                 .font(ColdBrewFont.mono(11, weight: .medium))
                                 .foregroundStyle(ColdBrewTheme.textPrimary)
+                                .contentTransition(.numericText())
+                                .animation(.easeOut(duration: 0.20), value: store.awakeManager.formattedRemaining)
                         }
                     } else {
                         Text("Inativo · segue o repouso do macOS")
@@ -597,61 +713,74 @@ struct ColdBrewPopoverView: View {
                 Spacer()
 
                 ColdBrewToggle(isOn: isActive, style: .regular) {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
                         store.awakeManager.toggle()
                     }
                 }
             }
 
             if isActive {
-                HStack(spacing: 5) {
-                    ForEach(AwakeDuration.allCases) { duration in
-                        let isSelected = store.awakeManager.selectedDuration == duration
-                        Button {
-                            store.awakeManager.selectDuration(duration)
-                        } label: {
-                            Text(duration.title)
-                                .font(
-                                    duration == .indefinite
-                                        ? ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium)
-                                        : ColdBrewFont.mono(11, weight: isSelected ? .semibold : .medium)
+                VStack(spacing: 11) {
+                    HStack(spacing: 5) {
+                        ForEach(AwakeDuration.allCases) { duration in
+                            let isSelected = store.awakeManager.selectedDuration == duration
+                            Button {
+                                store.awakeManager.selectDuration(duration)
+                            } label: {
+                                Text(duration.title)
+                                    .font(
+                                        duration == .indefinite
+                                            ? ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium)
+                                            : ColdBrewFont.mono(11, weight: isSelected ? .semibold : .medium)
+                                    )
+                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 25)
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .fill(isSelected ? ColdBrewTheme.surfaceElevated : ColdBrewTheme.chipInactiveFill)
+                                            .overlay {
+                                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                    .strokeBorder(
+                                                        isSelected ? ColdBrewTheme.borderActiveControl : ColdBrewTheme.chipInactiveBorder,
+                                                        lineWidth: 1
+                                                    )
+                                            }
+                                    }
+                            }
+                            .buttonStyle(
+                                ColdBrewInteractiveButtonStyle(
+                                    cornerRadius: 7,
+                                    pressScale: 0.95,
+                                    hoverFillOpacity: isSelected ? 0.04 : 0.06,
+                                    pressFillOpacity: 0.11
                                 )
-                                .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 25)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(isSelected ? ColdBrewTheme.surfaceElevated : ColdBrewTheme.chipInactiveFill)
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .strokeBorder(
-                                                    isSelected ? ColdBrewTheme.borderActiveControl : ColdBrewTheme.chipInactiveBorder,
-                                                    lineWidth: 1
-                                                )
-                                        }
-                                }
+                            )
                         }
-                        .buttonStyle(.plain)
                     }
-                }
+                    .animation(.spring(response: 0.22, dampingFraction: 0.84), value: store.awakeManager.selectedDuration)
 
-                HStack(spacing: 10) {
-                    DisplayIcon(size: 14)
-                        .frame(width: 28, height: 20)
+                    HStack(spacing: 10) {
+                        DisplayIcon(size: 14)
+                            .frame(width: 28, height: 20)
 
-                    Text("Permitir escurecer display")
-                        .font(ColdBrewFont.sans(12))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        Text("Permitir escurecer display")
+                            .font(ColdBrewFont.sans(12))
+                            .foregroundStyle(ColdBrewTheme.textSecondary)
 
-                    Spacer()
+                        Spacer()
 
-                    ColdBrewToggle(isOn: store.awakeManager.allowDisplayDim, style: .compact) {
-                        store.awakeManager.setAllowDisplayDim(!store.awakeManager.allowDisplayDim)
+                        ColdBrewToggle(isOn: store.awakeManager.allowDisplayDim, style: .compact) {
+                            store.awakeManager.setAllowDisplayDim(!store.awakeManager.allowDisplayDim)
+                        }
                     }
+                    .padding(.top, 1)
                 }
-                .padding(.top, 1)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .clipped()
+        .animation(.spring(response: 0.26, dampingFraction: 0.86), value: isActive)
         .padding(.horizontal, 18)
         .padding(.top, isActive ? 13 : 14)
         .padding(.bottom, isActive ? 14 : 16)
@@ -675,6 +804,7 @@ struct ColdBrewPopoverView: View {
                 Spacer()
 
                 Button {
+                    store.openSensors()
                     onOpenSensors?()
                 } label: {
                     HStack(spacing: 4) {
@@ -683,33 +813,53 @@ struct ColdBrewPopoverView: View {
                             .foregroundStyle(ColdBrewTheme.textSecondary)
                         ChevronRightIcon(size: 10, color: ColdBrewTheme.textSecondary)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 6, verticalPadding: 3))
+                .padding(.trailing, -6)
+                .padding(.vertical, -3)
             }
 
             VStack(spacing: 5) {
                 ForEach(store.telemetry.previewSensors) { sensor in
-                    HStack(spacing: 8) {
-                        SensorRowIcon(category: sensor.category, size: 13)
-                            .frame(width: 18, height: 18)
+                    let formattedTemp = ColdBrewFormatter.temperatureWithUnit(sensor.temperatureC, unit: store.temperatureUnit)
+                    Button {
+                        store.openSensors()
+                        onOpenSensors?()
+                    } label: {
+                        HStack(spacing: 8) {
+                            SensorRowIcon(category: sensor.category, size: 13)
+                                .frame(width: 18, height: 18)
 
-                        Text(sensor.name)
-                            .font(ColdBrewFont.sans(12))
-                            .foregroundStyle(ColdBrewTheme.textPrimary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            Text(sensor.name)
+                                .font(ColdBrewFont.sans(12))
+                                .foregroundStyle(ColdBrewTheme.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
 
-                        Spacer()
+                            Spacer()
 
-                        Text("\(ColdBrewFormatter.temperatureWhole(sensor.temperatureC))°C")
-                            .font(ColdBrewFont.mono(12, weight: sensor.isHighlighted ? .medium : .regular))
-                            .foregroundStyle(sensor.isHighlighted ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
-                            .frame(width: 38, alignment: .trailing)
+                            Text(formattedTemp)
+                                .font(ColdBrewFont.mono(12, weight: sensor.isHighlighted ? .medium : .regular))
+                                .foregroundStyle(sensor.isHighlighted ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                .frame(width: 42, alignment: .trailing)
+                                .contentTransition(.numericText())
+                                .animation(.easeOut(duration: 0.22), value: formattedTemp)
+                        }
+                        .padding(.horizontal, 6)
+                        .frame(height: 22)
+                        .contentShape(Rectangle())
                     }
-                    .frame(height: 22)
+                    .buttonStyle(
+                        ColdBrewInteractiveButtonStyle(
+                            cornerRadius: 6,
+                            pressScale: 0.985,
+                            hoverFillOpacity: 0.055,
+                            pressFillOpacity: 0.10
+                        )
+                    )
                 }
             }
+            .padding(.horizontal, -6)
         }
         .padding(.horizontal, 18)
         .padding(.top, 12)
@@ -735,9 +885,8 @@ struct ColdBrewPopoverView: View {
                         .foregroundStyle(ColdBrewTheme.textSecondary)
                     keycap("⌘,")
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 7, verticalPadding: 4))
 
             Spacer()
 
@@ -748,13 +897,12 @@ struct ColdBrewPopoverView: View {
                         .foregroundStyle(ColdBrewTheme.textSecondary)
                     keycap("⌘Q")
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 7, verticalPadding: 4))
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 11)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
         .background(ColdBrewTheme.footerFill)
         .overlay(alignment: .top) {
             Rectangle()

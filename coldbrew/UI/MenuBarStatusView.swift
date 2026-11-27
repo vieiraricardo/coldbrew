@@ -17,17 +17,22 @@ struct MenuBarStatusView: View {
                 .font(ColdBrewFont.mono(11, weight: .medium))
                 .tracking(-0.22)
                 .foregroundStyle(ColdBrewTheme.textPrimary)
+                .contentTransition(.numericText())
+                .animation(.easeOut(duration: 0.20), value: store.statusBarTempText)
 
             if store.awakeManager.isActive {
                 Circle()
                     .fill(ColdBrewTheme.accentBrew)
                     .frame(width: 4, height: 4)
+                    .transition(.scale.combined(with: .opacity))
             }
 
             Text(store.statusBarRPMText)
                 .font(ColdBrewFont.mono(11))
                 .tracking(-0.22)
                 .foregroundStyle(ColdBrewTheme.textPrimary.opacity(0.72))
+                .contentTransition(.numericText())
+                .animation(.easeOut(duration: 0.20), value: store.statusBarRPMText)
         }
         .padding(.horizontal, 9)
         .frame(height: 22)
@@ -41,6 +46,7 @@ struct MenuBarStatusView: View {
                     }
             }
         }
+        .animation(.easeOut(duration: 0.16), value: isPopoverOpen)
         .environment(\.colorScheme, .dark)
         .fixedSize()
     }

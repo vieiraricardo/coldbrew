@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 
 private final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
@@ -15,6 +16,7 @@ private final class ColdBrewFloatingPanel: NSPanel {
 @MainActor
 final class MenuBarController: NSObject {
     private let store: ColdBrewStore
+    private let onQuitRequested: (() -> Void)?
     private let statusItem: NSStatusItem
     private let statusHostingView: PassthroughHostingView<MenuBarStatusView>
     private let popoverPanel: ColdBrewFloatingPanel
@@ -25,9 +27,13 @@ final class MenuBarController: NSObject {
     private var frameObserver: NSObjectProtocol?
     private var observationTask: Task<Void, Never>?
     private var isPopoverOpen = false
+    private var presentationToken = 0
+    private var didRemoveStatusItem = false
+    private var targetPanelFrame: NSRect = .zero
 
-    init(store: ColdBrewStore) {
+    init(store: ColdBrewStore, onQuitRequested: (() -> Void)? = nil) {
         self.store = store
+        self.onQuitRequested = onQuitRequested
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.statusHostingView = PassthroughHostingView(
             rootView: MenuBarStatusView(store: store, isPopoverOpen: false)
@@ -46,6 +52,9 @@ final class MenuBarController: NSObject {
         popoverHostingController.rootView = AnyView(
             ColdBrewPopoverView(
                 store: store,
+                onLayoutChange: { [weak self] in
+                    self?.scheduleAnimatedPanelResize()
+                },
                 onQuit: { [weak self] in
                     self?.quitApplication()
                 }
@@ -57,7 +66,7 @@ final class MenuBarController: NSObject {
         observeUIState()
     }
 
-    func shutdown() async {
+    func prepareForTermination() {
         observationTask?.cancel()
         observationTask = nil
         removeEventMonitors()
@@ -65,7 +74,26 @@ final class MenuBarController: NSObject {
             NotificationCenter.default.removeObserver(frameObserver)
             self.frameObserver = nil
         }
-        await store.shutdown()
+        presentationToken &+= 1
+        isPopoverOpen = false
+        targetPanelFrame = .zero
+        popoverPanel.orderOut(nil)
+        popoverPanel.close()
+        if !didRemoveStatusItem {
+            didRemoveStatusItem = true
+            NSStatusBar.system.removeStatusItem(statusItem)
+        }
+    }
+
+    func beginShutdownAndExtractFanRestore() -> (@Sendable () async -> Void)? {
+        prepareForTermination()
+        return store.beginShutdownAndExtractFanRestore()
+    }
+
+    func shutdown() async {
+        if let restore = beginShutdownAndExtractFanRestore() {
+            await restore()
+        }
     }
 
     // MARK: - Setup
@@ -90,6 +118,8 @@ final class MenuBarController: NSObject {
         popoverPanel.hasShadow = true
         popoverPanel.isFloatingPanel = true
         popoverPanel.hidesOnDeactivate = false
+        popoverPanel.acceptsMouseMovedEvents = true
+        popoverPanel.becomesKeyOnlyIfNeeded = false
         popoverPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         popoverPanel.contentViewController = popoverHostingController
         popoverHostingController.view.wantsLayer = true
@@ -101,13 +131,15 @@ final class MenuBarController: NSObject {
             var lastSnapshot = ""
             while !Task.isCancelled {
                 guard let self else { break }
-                let signature = "\(self.store.statusBarTempText)|\(self.store.statusBarRPMText)|\(self.store.awakeManager.isActive)|\(self.store.fanMode.rawValue)|\(self.store.telemetry.fans.count)|\(self.store.telemetry.previewSensors.count)|\(self.store.authErrorMessage ?? "")|\(self.store.isAuthorizing)|\(self.store.safetyOverrideActive)"
+                let signature = "\(self.store.statusBarTempText)|\(self.store.statusBarRPMText)|\(self.store.awakeManager.isActive)|\(self.store.fanMode.rawValue)|\(self.store.activePopoverPage.rawValue)|\(self.store.temperatureUnit.rawValue)|\(self.store.telemetry.fans.count)|\(self.store.telemetry.previewSensors.count)|\(self.store.telemetry.totalSensorCount)|\(self.store.authErrorMessage ?? "")|\(self.store.isAuthorizing)|\(self.store.safetyOverrideActive)"
                 if signature != lastSnapshot {
                     lastSnapshot = signature
                     self.updateStatusItemLayout()
                     if self.isPopoverOpen {
-                        self.resizeAndRepositionPanel()
+                        self.resizeAndRepositionPanel(animated: true)
                     }
+                } else if self.isPopoverOpen {
+                    self.syncPanelHeightIfNeeded()
                 }
                 try? await Task.sleep(for: .milliseconds(120))
             }
@@ -130,43 +162,87 @@ final class MenuBarController: NSObject {
 
     @objc private func handleStatusBarClick() {
         if isPopoverOpen {
-            closePopover()
+            closePopover(animated: true)
         } else {
             openPopover()
         }
     }
 
     private func openPopover() {
+        guard !didRemoveStatusItem else { return }
         isPopoverOpen = true
+        presentationToken &+= 1
         updateStatusItemLayout()
-        resizeAndRepositionPanel()
+
+        guard let targetFrame = computePanelFrame() else { return }
+        targetPanelFrame = targetFrame
+
+        var initialFrame = targetFrame
+        initialFrame.origin.y += 6
+        popoverPanel.setFrame(initialFrame, display: false, animate: false)
+        popoverPanel.alphaValue = 0
+
         popoverPanel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: false)
         installEventMonitors()
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.17
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            popoverPanel.animator().alphaValue = 1.0
+            popoverPanel.animator().setFrame(targetFrame, display: true)
+        }
     }
 
-    private func closePopover() {
+    private func closePopover(animated: Bool = true) {
         guard isPopoverOpen else { return }
         isPopoverOpen = false
-        popoverPanel.orderOut(nil)
+        presentationToken &+= 1
+        let token = presentationToken
         removeEventMonitors()
         updateStatusItemLayout()
+
+        guard animated else {
+            popoverPanel.orderOut(nil)
+            popoverPanel.alphaValue = 1.0
+            targetPanelFrame = .zero
+            store.returnToOverview()
+            return
+        }
+
+        var closingFrame = popoverPanel.frame
+        closingFrame.origin.y += 4
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            popoverPanel.animator().alphaValue = 0
+            popoverPanel.animator().setFrame(closingFrame, display: true)
+        } completionHandler: { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.presentationToken == token else { return }
+                self.popoverPanel.orderOut(nil)
+                self.popoverPanel.alphaValue = 1.0
+                self.targetPanelFrame = .zero
+                self.store.returnToOverview()
+            }
+        }
     }
 
-    private func resizeAndRepositionPanel() {
+    private func computePanelFrame() -> NSRect? {
         popoverHostingController.view.layoutSubtreeIfNeeded()
         let fittingSize = popoverHostingController.view.fittingSize
-        let width = ColdBrewTheme.popoverWidth
-        let height = max(fittingSize.height, 200)
 
         guard let button = statusItem.button,
               let buttonWindow = button.window else {
-            return
+            return nil
         }
 
         let buttonRectInWindow = button.convert(button.bounds, to: nil)
         let buttonRectOnScreen = buttonWindow.convertToScreen(buttonRectInWindow)
         let screenFrame = buttonWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let width = ColdBrewTheme.popoverWidth
+        let maxPanelHeight = max(screenFrame.height - 24, 300)
+        let height = min(max(fittingSize.height, 200), maxPanelHeight)
 
         let rawX = buttonRectOnScreen.maxX - width
         let minX = screenFrame.minX + 8
@@ -174,8 +250,49 @@ final class MenuBarController: NSObject {
         let originX = min(max(rawX, minX), maxX)
         let originY = buttonRectOnScreen.minY - height - 8
 
-        let targetFrame = NSRect(x: originX, y: originY, width: width, height: height)
-        popoverPanel.setFrame(targetFrame, display: true, animate: false)
+        return NSRect(x: originX, y: originY, width: width, height: height)
+    }
+
+    private func scheduleAnimatedPanelResize() {
+        guard isPopoverOpen else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isPopoverOpen else { return }
+            self.resizeAndRepositionPanel(animated: true)
+        }
+    }
+
+    private func syncPanelHeightIfNeeded() {
+        guard let targetFrame = computePanelFrame() else { return }
+        if frameDiffersSignificantly(targetFrame, from: targetPanelFrame) {
+            resizeAndRepositionPanel(animated: true, precomputedFrame: targetFrame)
+        }
+    }
+
+    private func resizeAndRepositionPanel(animated: Bool = true, precomputedFrame: NSRect? = nil) {
+        guard let targetFrame = precomputedFrame ?? computePanelFrame() else { return }
+        if animated && !frameDiffersSignificantly(targetFrame, from: targetPanelFrame) {
+            return
+        }
+        targetPanelFrame = targetFrame
+
+        guard animated else {
+            popoverPanel.setFrame(targetFrame, display: true, animate: false)
+            return
+        }
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.24
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            context.allowsImplicitAnimation = true
+            popoverPanel.animator().setFrame(targetFrame, display: true)
+        }
+    }
+
+    private func frameDiffersSignificantly(_ lhs: NSRect, from rhs: NSRect) -> Bool {
+        abs(lhs.width - rhs.width) > 1.5
+            || abs(lhs.height - rhs.height) > 1.5
+            || abs(lhs.origin.x - rhs.origin.x) > 1.5
+            || abs(lhs.origin.y - rhs.origin.y) > 1.5
     }
 
     private func installEventMonitors() {
@@ -183,14 +300,19 @@ final class MenuBarController: NSObject {
 
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in
-                self?.closePopover()
+                self?.closePopover(animated: true)
             }
         }
 
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             guard let self else { return event }
             if event.keyCode == 53 { // Esc
-                self.closePopover()
+                if self.store.activePopoverPage == .sensors {
+                    self.store.returnToOverview()
+                    self.scheduleAnimatedPanelResize()
+                } else {
+                    self.closePopover(animated: true)
+                }
                 return nil
             }
             if event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
@@ -214,9 +336,21 @@ final class MenuBarController: NSObject {
     }
 
     private func quitApplication() {
-        Task { @MainActor in
-            await shutdown()
+        if let onQuitRequested {
+            onQuitRequested()
+            return
+        }
+        guard let restore = beginShutdownAndExtractFanRestore() else {
             NSApp.terminate(nil)
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            await ColdBrewQuitCoordinator.runBounded(timeout: 1.5, operation: restore)
+            ColdBrewQuitCoordinator.performOnMainRunLoopCommonModes {
+                MainActor.assumeIsolated {
+                    NSApp.terminate(nil)
+                }
+            }
         }
     }
 }

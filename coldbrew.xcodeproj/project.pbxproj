@@ -37,14 +37,12 @@
 /* Begin PBXCopyFilesBuildPhase section */
 		9A00000A30BA13D600122919 /* Embed Helpers */ = {
 			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
 			dstPath = Contents/Helpers;
-			dstSubfolderSpec = 1;
+			dstSubfolder = Wrapper;
 			files = (
 				9A00000930BA13D600122919 /* coldbrew-smc-helper in Embed Helpers */,
 			);
 			name = "Embed Helpers";
-			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
 
@@ -199,8 +197,6 @@
 				9A00000530BA13D600122919 /* Frameworks */,
 			);
 			buildRules = (
-			);
-			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
 				9A00000230BA13D600122919 /* coldbrew-smc-helper */,

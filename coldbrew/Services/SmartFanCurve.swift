@@ -27,24 +27,42 @@ nonisolated enum SmartFanCurve {
         return t * t * (3 - 2 * t)
     }
 
-    static func proactiveFraction(temperatureC: Double, profile: SmartCurveProfile) -> Double {
-        let start = profile.startTemperatureC
-        guard temperatureC > start else { return 0 }
-
-        let t = clamp((temperatureC - start) / (maxScaleTempC - start), min: 0, max: 1)
-
-        let gamma: Double
+    static func curveParameters(for profile: SmartCurveProfile) -> (start: Double, smoothWeight: Double, powerExponent: Double) {
         switch profile {
         case .gentle:
-            gamma = 1.05
+            return (start: profile.startTemperatureC, smoothWeight: 0.70, powerExponent: 0.90)
         case .balanced:
-            gamma = 0.88
+            return (start: profile.startTemperatureC, smoothWeight: 0.60, powerExponent: 0.72)
         case .aggressive:
-            gamma = 0.72
+            return (start: profile.startTemperatureC, smoothWeight: 0.45, powerExponent: 0.58)
         }
+    }
 
-        let warped = pow(t, gamma)
-        return warped * warped * (3 - 2 * warped)
+    static func proactiveFraction(temperatureC: Double, profile: SmartCurveProfile) -> Double {
+        let params = curveParameters(for: profile)
+        return proactiveFraction(
+            temperatureC: temperatureC,
+            startTemperatureC: params.start,
+            smoothWeight: params.smoothWeight,
+            powerExponent: params.powerExponent
+        )
+    }
+
+    static func proactiveFraction(
+        temperatureC: Double,
+        startTemperatureC: Double,
+        smoothWeight: Double,
+        powerExponent: Double
+    ) -> Double {
+        let baseline = macOSBaselineFraction(temperatureC: temperatureC)
+        guard temperatureC > startTemperatureC else { return baseline }
+
+        let t = clamp((temperatureC - startTemperatureC) / (maxScaleTempC - startTemperatureC), min: 0, max: 1)
+        let s = t * t * (3 - 2 * t)
+        let powerWeight = 1.0 - smoothWeight
+        let proactive = clamp(smoothWeight * s + powerWeight * pow(t, powerExponent), min: 0, max: 1)
+
+        return Swift.max(proactive, baseline)
     }
 
     static func shouldApplyUpdate(

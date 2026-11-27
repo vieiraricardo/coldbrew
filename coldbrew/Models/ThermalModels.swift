@@ -40,6 +40,38 @@ nonisolated enum SmartCurveProfile: String, CaseIterable, Codable, Sendable, Ide
     }
 }
 
+nonisolated enum TemperatureUnit: String, CaseIterable, Codable, Sendable, Identifiable {
+    case celsius
+    case fahrenheit
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .celsius: return "°C"
+        case .fahrenheit: return "°F"
+        }
+    }
+
+    func convert(fromCelsius celsius: Double) -> Double {
+        switch self {
+        case .celsius: return celsius
+        case .fahrenheit: return (celsius * 9.0 / 5.0) + 32.0
+        }
+    }
+}
+
+nonisolated enum PopoverPage: String, Sendable {
+    case overview
+    case sensors
+}
+
+nonisolated enum SensorEmphasis: String, Codable, Sendable {
+    case none
+    case medium
+    case strong
+}
+
 nonisolated enum SensorCategory: String, Codable, Sendable {
     case cpu
     case gpu
@@ -57,7 +89,41 @@ nonisolated struct TemperatureSensor: Identifiable, Equatable, Sendable {
     let name: String
     let temperatureC: Double
     let category: SensorCategory
-    let isHighlighted: Bool
+    let emphasis: SensorEmphasis
+
+    var isHighlighted: Bool {
+        emphasis != .none
+    }
+
+    init(
+        id: String,
+        name: String,
+        temperatureC: Double,
+        category: SensorCategory,
+        emphasis: SensorEmphasis = .none
+    ) {
+        self.id = id
+        self.name = name
+        self.temperatureC = temperatureC
+        self.category = category
+        self.emphasis = emphasis
+    }
+
+    init(
+        id: String,
+        name: String,
+        temperatureC: Double,
+        category: SensorCategory,
+        isHighlighted: Bool
+    ) {
+        self.init(
+            id: id,
+            name: name,
+            temperatureC: temperatureC,
+            category: category,
+            emphasis: isHighlighted ? .strong : .none
+        )
+    }
 }
 
 nonisolated struct FanReading: Identifiable, Equatable, Sendable {
@@ -209,8 +275,16 @@ nonisolated enum ColdBrewFormatter {
         return "\(Int(clamped.rounded()))"
     }
 
-    static func temperatureWhole(_ celsius: Double) -> String {
-        "\(Int(celsius.rounded()))"
+    static func temperatureWhole(_ celsius: Double, unit: TemperatureUnit = .celsius) -> String {
+        "\(Int(unit.convert(fromCelsius: celsius).rounded()))"
+    }
+
+    static func temperatureWithDegree(_ celsius: Double, unit: TemperatureUnit = .celsius) -> String {
+        "\(temperatureWhole(celsius, unit: unit))°"
+    }
+
+    static func temperatureWithUnit(_ celsius: Double, unit: TemperatureUnit = .celsius) -> String {
+        "\(temperatureWhole(celsius, unit: unit))\(unit.symbol)"
     }
 
     static func remainingDuration(_ remainingSeconds: TimeInterval?) -> String {

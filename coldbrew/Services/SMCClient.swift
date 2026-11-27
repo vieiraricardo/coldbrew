@@ -132,12 +132,51 @@ nonisolated enum SMCValueCodec {
 }
 
 nonisolated final class SMCClient {
+    private static let keyAlphabet = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+    private static let excludedIntelCPUKeys: Set<String> = ["TCDX", "TCHP", "TCMb", "TCMz"]
+
     private let lock = NSLock()
     private var connection: io_connect_t = 0
-    private var cachedTemperatureKeys: [String]?
+    private var cachedAllTemperatureKeys: [String]?
+    private var cachedTrackedKeys: [String] = []
+    private var cachedLiveECoreKeys: [String] = []
+    private var cachedLivePCoreKeys: [String] = []
+    private var cachedLiveGPUKeys: [String] = []
     private var cachedKeyInfo: [String: SMCKeyData.KeyInfo] = [:]
     private lazy var cachedHardwareModel: String = Self.queryHardwareModelName()
     private lazy var cachedSSDModel: String = Self.querySSDModelName()
+
+    /// Apple Silicon SMC exposes each E/P core and GPU cluster as consecutive key groups
+    /// (e.g., `Tp00`/`Tp01`/`Tp02` or `Tg0W`/`Tg0X`) where only the trailing key tracks live temperature.
+    nonisolated static func extractLiveKeys(prefix: String, from keys: [String]) -> [String] {
+        let ranked = keys.compactMap { key -> (key: String, rank: Int)? in
+            guard key.hasPrefix(prefix), let rank = keyRank(key) else { return nil }
+            return (key, rank)
+        }
+        .sorted { $0.rank < $1.rank }
+
+        var groups: [[String]] = []
+        var previousRank: Int?
+        for item in ranked {
+            if let prev = previousRank, item.rank == prev + 1, !groups.isEmpty {
+                groups[groups.count - 1].append(item.key)
+            } else {
+                groups.append([item.key])
+            }
+            previousRank = item.rank
+        }
+        return groups.compactMap(\.last)
+    }
+
+    private nonisolated static func keyRank(_ key: String) -> Int? {
+        let chars = Array(key)
+        guard chars.count == 4,
+              let first = keyAlphabet.firstIndex(of: chars[2]),
+              let second = keyAlphabet.firstIndex(of: chars[3]) else {
+            return nil
+        }
+        return first * keyAlphabet.count + second
+    }
 
     deinit {
         close()
@@ -301,15 +340,15 @@ nonisolated final class SMCClient {
     }
 
     private func discoverTemperatureKeys() -> [String] {
-        if let cachedTemperatureKeys {
-            return cachedTemperatureKeys
+        if cachedAllTemperatureKeys != nil {
+            return cachedTrackedKeys
         }
         guard let countDouble = readDouble("#KEY") else { return [] }
         let total = Int(countDouble)
         guard total > 0, total < 10_000 else { return [] }
 
-        var keys: [String] = []
-        keys.reserveCapacity(256)
+        var allKeys: [String] = []
+        allKeys.reserveCapacity(256)
         for index in 0..<total {
             var input = SMCKeyData()
             var output = SMCKeyData()
@@ -318,12 +357,41 @@ nonisolated final class SMCClient {
             if callSMC(input: &input, output: &output) == KERN_SUCCESS {
                 let name = SMCValueCodec.fourCCString(output.key)
                 if name.hasPrefix("T") {
-                    keys.append(name)
+                    allKeys.append(name)
                 }
             }
         }
-        cachedTemperatureKeys = keys
-        return keys
+
+        let liveE = Self.extractLiveKeys(prefix: "Te", from: allKeys)
+        let liveP = Self.extractLiveKeys(prefix: "Tp", from: allKeys)
+        let liveG = Self.extractLiveKeys(prefix: "Tg", from: allKeys)
+
+        cachedLiveECoreKeys = liveE
+        cachedLivePCoreKeys = liveP
+        cachedLiveGPUKeys = liveG
+
+        let staticInterest: Set<String> = [
+            "TCMb", "TCMz", "TPVD", "TPSP", "TPMP",
+            "TB0T", "TB1T", "TB2T",
+            "TaLP", "TaLT", "TaRF", "TaRT", "TaTP",
+            "TW0P", "Ts0P", "Ts1P"
+        ]
+        let intelAndAuxiliary = allKeys.filter { key in
+            if key.hasPrefix("TC"), !Self.excludedIntelCPUKeys.contains(key) { return true }
+            if key.hasPrefix("TG") { return true }
+            if key.hasPrefix("TPD") || key.hasPrefix("TRD") || key.hasPrefix("TH0") { return true }
+            return staticInterest.contains(key)
+        }
+
+        var ordered: [String] = []
+        var seen: Set<String> = []
+        for key in (liveE + liveP + liveG + intelAndAuxiliary) where seen.insert(key).inserted {
+            ordered.append(key)
+        }
+
+        cachedAllTemperatureKeys = allKeys
+        cachedTrackedKeys = ordered
+        return ordered
     }
 
     private func readAllValidTemperatures() -> [String: Double] {
@@ -376,41 +444,50 @@ nonisolated final class SMCClient {
             result.append(TemperatureSensor(id: "battery-gauge", name: "Battery Gas Gauge", temperatureC: batteryGauge, category: .battery, isHighlighted: false))
         }
 
-        // CPU Cores
-        let cpuKeys = temps.keys.filter {
-            $0.hasPrefix("Tp") || $0.hasPrefix("Te") || $0.hasPrefix("TC")
-        }.sorted()
-        let appleSiliconPCores = cpuKeys.filter { $0.hasPrefix("Tp") }
-        let appleSiliconECores = cpuKeys.filter { $0.hasPrefix("Te") }
+        // CPU Cores (using deduplicated live keys on Apple Silicon; TC* on Intel)
+        let appleSiliconECores = cachedLiveECoreKeys.filter { temps[$0] != nil }
+        let appleSiliconPCores = cachedLivePCoreKeys.filter { temps[$0] != nil }
+        let intelCPUTemps = temps.compactMap { key, value -> Double? in
+            guard key.hasPrefix("TC"), !Self.excludedIntelCPUKeys.contains(key) else { return nil }
+            return value
+        }
+        let allLiveCPUTemps = (appleSiliconECores + appleSiliconPCores).compactMap { temps[$0] } + intelCPUTemps
 
-        let cpuAverage = average(prefixes: ["Tp", "Te", "TC"], excluding: ["TCDX", "TCHP"])
-            ?? temps["TCMz"]
-            ?? temps["TCMb"]
+        let cpuAverage: Double?
+        if !allLiveCPUTemps.isEmpty {
+            cpuAverage = allLiveCPUTemps.reduce(0, +) / Double(allLiveCPUTemps.count)
+        } else {
+            cpuAverage = temps["TCMz"] ?? temps["TCMb"]
+        }
         if let cpuAverage {
-            result.append(TemperatureSensor(id: "cpu-core-avg", name: "CPU Core Average", temperatureC: cpuAverage, category: .cpu, isHighlighted: true))
+            result.append(TemperatureSensor(id: "cpu-core-avg", name: "CPU Core Average", temperatureC: cpuAverage, category: .cpu, emphasis: .strong))
         }
 
-        for (idx, key) in appleSiliconECores.prefix(4).enumerated() {
+        for (idx, key) in appleSiliconECores.enumerated() {
             if let value = temps[key] {
                 result.append(TemperatureSensor(id: "cpu-e-\(idx)", name: "CPU Efficiency Core \(idx + 1)", temperatureC: value, category: .cpu, isHighlighted: false))
             }
         }
-        for (idx, key) in appleSiliconPCores.prefix(8).enumerated() {
+        for (idx, key) in appleSiliconPCores.enumerated() {
             if let value = temps[key] {
                 result.append(TemperatureSensor(id: "cpu-p-\(idx)", name: "CPU Performance Core \(idx + 1)", temperatureC: value, category: .cpu, isHighlighted: false))
             }
         }
 
         // GPU Clusters
-        let gpuKeys = temps.keys.filter { $0.hasPrefix("Tg") || $0.hasPrefix("TG") }.sorted()
-        let gpuAverage = average(prefixes: ["Tg", "TG"])
-        for (idx, key) in gpuKeys.prefix(4).enumerated() {
+        let appleSiliconGPUKeys = cachedLiveGPUKeys.filter { temps[$0] != nil }
+        let intelGPUKeys = temps.keys.filter { $0.hasPrefix("TG") }.sorted()
+        let gpuKeys = !appleSiliconGPUKeys.isEmpty ? appleSiliconGPUKeys : intelGPUKeys
+        let gpuTemps = gpuKeys.compactMap { temps[$0] }
+        let gpuAverage = gpuTemps.isEmpty ? nil : gpuTemps.reduce(0, +) / Double(gpuTemps.count)
+
+        for (idx, key) in gpuKeys.enumerated() {
             if let value = temps[key] {
                 result.append(TemperatureSensor(id: "gpu-cluster-\(idx)", name: "GPU Cluster \(idx + 1)", temperatureC: value, category: .gpu, isHighlighted: false))
             }
         }
         if let gpuAverage {
-            result.append(TemperatureSensor(id: "gpu-cluster-avg", name: "GPU Cluster Average", temperatureC: gpuAverage, category: .gpu, isHighlighted: true))
+            result.append(TemperatureSensor(id: "gpu-cluster-avg", name: "GPU Cluster Average", temperatureC: gpuAverage, category: .gpu, emphasis: .medium))
         }
 
         // Power Manager & Supply

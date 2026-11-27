@@ -4,9 +4,12 @@ import Observation
 @Observable
 @MainActor
 final class ColdBrewStore {
-    static let defaultSafetyThresholdC: Double = 92.0
+    nonisolated static let defaultSafetyThresholdC: Double = 92.0
+    private static let temperatureUnitDefaultsKey = "coldbrew.temperatureUnit"
 
     var telemetry: TelemetrySnapshot
+    private(set) var activePopoverPage: PopoverPage = .overview
+    private(set) var temperatureUnit: TemperatureUnit = .celsius
     private(set) var fanMode: FanMode = .automatic
     private(set) var smartProfile: SmartCurveProfile = .balanced
     var fansSynchronized = true
@@ -21,16 +24,19 @@ final class ColdBrewStore {
     private let smcClient: SMCClient?
     private let pollIntervalSeconds: TimeInterval
     private let safetyThresholdC: Double
+    private let persistPreferences: Bool
 
     private var pollingTask: Task<Void, Never>?
     private var lastAppliedSmartRPMs: [Int: Double] = [:]
     private var didTakeFanControl = false
+    private var hasShutDown = false
 
     init(
         smcClient: SMCClient? = SMCClient(),
         fanBackend: FanControlBackend = XPCPrivilegedFanController(),
         awakeManager: AwakeManager? = nil,
         initialTelemetry: TelemetrySnapshot? = nil,
+        initialTemperatureUnit: TemperatureUnit? = nil,
         pollIntervalSeconds: TimeInterval = 2.0,
         safetyThresholdC: Double = ColdBrewStore.defaultSafetyThresholdC,
         autoStartPolling: Bool = true
@@ -40,6 +46,15 @@ final class ColdBrewStore {
         self.awakeManager = awakeManager ?? AwakeManager(startTimer: autoStartPolling)
         self.pollIntervalSeconds = pollIntervalSeconds
         self.safetyThresholdC = safetyThresholdC
+        self.persistPreferences = autoStartPolling
+
+        if let initialTemperatureUnit {
+            self.temperatureUnit = initialTemperatureUnit
+        } else if autoStartPolling,
+                  let savedRaw = UserDefaults.standard.string(forKey: Self.temperatureUnitDefaultsKey),
+                  let savedUnit = TemperatureUnit(rawValue: savedRaw) {
+            self.temperatureUnit = savedUnit
+        }
 
         let initial = initialTelemetry ?? smcClient?.readTelemetrySnapshot() ?? .empty
         self.telemetry = initial
@@ -56,7 +71,7 @@ final class ColdBrewStore {
 
     var statusBarTempText: String {
         guard telemetry.isAvailable else { return "--°" }
-        return "\(ColdBrewFormatter.temperatureWhole(telemetry.cpuTemperatureC))°"
+        return ColdBrewFormatter.temperatureWithDegree(telemetry.cpuTemperatureC, unit: temperatureUnit)
     }
 
     var statusBarRPMText: String {
@@ -87,17 +102,22 @@ final class ColdBrewStore {
         }
     }
 
+    var smartControlTemperatureC: Double {
+        let gpuTemp = telemetry.allSensors.first(where: { $0.id == "gpu-cluster-avg" })?.temperatureC ?? 0
+        return max(telemetry.cpuTemperatureC, gpuTemp)
+    }
+
     var smartDeltaRPM: Double {
         let minRPM = telemetry.minFanRPM
         let maxRPM = telemetry.maxFanRPM
         let proactive = SmartFanCurve.targetRPM(
-            temperatureC: telemetry.cpuTemperatureC,
+            temperatureC: smartControlTemperatureC,
             profile: smartProfile,
             minRPM: minRPM,
             maxRPM: maxRPM
         )
         let baseline = SmartFanCurve.macOSBaselineRPM(
-            temperatureC: telemetry.cpuTemperatureC,
+            temperatureC: smartControlTemperatureC,
             minRPM: minRPM,
             maxRPM: maxRPM
         )
@@ -105,6 +125,21 @@ final class ColdBrewStore {
     }
 
     // MARK: - Actions
+
+    func openSensors() {
+        activePopoverPage = .sensors
+    }
+
+    func returnToOverview() {
+        activePopoverPage = .overview
+    }
+
+    func setTemperatureUnit(_ unit: TemperatureUnit) {
+        temperatureUnit = unit
+        if persistPreferences {
+            UserDefaults.standard.set(unit.rawValue, forKey: Self.temperatureUnitDefaultsKey)
+        }
+    }
 
     func selectFanMode(_ targetMode: FanMode) async {
         guard targetMode != fanMode else { return }
@@ -230,16 +265,26 @@ final class ColdBrewStore {
         await ingestTelemetry(snapshot)
     }
 
-    func shutdown() async {
+    func beginShutdownAndExtractFanRestore() -> (@Sendable () async -> Void)? {
+        guard !hasShutDown else { return nil }
+        hasShutDown = true
         pollingTask?.cancel()
         pollingTask = nil
         awakeManager.shutdown()
-
-        if didTakeFanControl {
-            try? await fanBackend.restoreAllAutomatic()
-            didTakeFanControl = false
-        }
         smcClient?.close()
+
+        guard didTakeFanControl else { return nil }
+        didTakeFanControl = false
+        let backend = fanBackend
+        return {
+            try? await backend.restoreAllAutomatic()
+        }
+    }
+
+    func shutdown() async {
+        if let restore = beginShutdownAndExtractFanRestore() {
+            await restore()
+        }
     }
 
     // MARK: - Private Control Loop
@@ -260,7 +305,7 @@ final class ColdBrewStore {
         guard !telemetry.fans.isEmpty else { return }
         for fan in telemetry.fans {
             let target = SmartFanCurve.targetRPM(
-                temperatureC: telemetry.cpuTemperatureC,
+                temperatureC: smartControlTemperatureC,
                 profile: smartProfile,
                 minRPM: fan.minRPM,
                 maxRPM: fan.maxRPM
@@ -272,6 +317,7 @@ final class ColdBrewStore {
             do {
                 try await fanBackend.setFanRPM(fanIndex: fan.id, rpm: target)
                 lastAppliedSmartRPMs[fan.id] = target
+                authErrorMessage = nil
             } catch {
                 authErrorMessage = error.localizedDescription
             }
@@ -284,6 +330,7 @@ final class ColdBrewStore {
             let target = manualTargetRPMs[safe: idx] ?? fan.currentRPM
             do {
                 try await fanBackend.setFanRPM(fanIndex: fan.id, rpm: target)
+                authErrorMessage = nil
             } catch {
                 authErrorMessage = error.localizedDescription
             }

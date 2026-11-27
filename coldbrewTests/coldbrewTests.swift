@@ -4,30 +4,56 @@ import SwiftUI
 import Testing
 @testable import coldbrew
 
-private final class MockFanControlBackend: FanControlBackend, @unchecked Sendable {
+nonisolated private final class MockFanControlBackend: FanControlBackend, @unchecked Sendable {
+    private let lock = NSLock()
     var authError: Error?
-    var setRPMCalls: [(fanIndex: Int, rpm: Double)] = []
-    var restoreAllCalls = 0
-    var automaticCalls: [Int] = []
-    var ensureAuthCalls = 0
+    private var _setRPMCalls: [(fanIndex: Int, rpm: Double)] = []
+    private var _restoreAllCalls = 0
+    private var _automaticCalls: [Int] = []
+    private var _ensureAuthCalls = 0
+
+    var setRPMCalls: [(fanIndex: Int, rpm: Double)] {
+        lock.withLock { _setRPMCalls }
+    }
+
+    var restoreAllCalls: Int {
+        lock.withLock { _restoreAllCalls }
+    }
+
+    var automaticCalls: [Int] {
+        lock.withLock { _automaticCalls }
+    }
+
+    var ensureAuthCalls: Int {
+        lock.withLock { _ensureAuthCalls }
+    }
 
     func ensureAuthorized() async throws {
-        ensureAuthCalls += 1
-        if let authError {
-            throw authError
+        let err: Error? = lock.withLock {
+            _ensureAuthCalls += 1
+            return authError
+        }
+        if let err {
+            throw err
         }
     }
 
     func setFanRPM(fanIndex: Int, rpm: Double) async throws {
-        setRPMCalls.append((fanIndex, rpm))
+        lock.withLock {
+            _setRPMCalls.append((fanIndex, rpm))
+        }
     }
 
     func setFanAutomatic(fanIndex: Int) async throws {
-        automaticCalls.append(fanIndex)
+        lock.withLock {
+            _automaticCalls.append(fanIndex)
+        }
     }
 
     func restoreAllAutomatic() async throws {
-        restoreAllCalls += 1
+        lock.withLock {
+            _restoreAllCalls += 1
+        }
     }
 }
 
@@ -107,6 +133,46 @@ struct ColdBrewTests {
         #expect(snapshot.hardwareModelName != "Mac")
         #expect(snapshot.headerSubtitle == snapshot.hardwareModelName)
         #expect(!snapshot.headerSubtitle.contains("ventoinha"))
+        #expect(snapshot.allSensors.first(where: { $0.id == "cpu-core-avg" })?.emphasis == .strong)
+        if let gpu = snapshot.allSensors.first(where: { $0.id == "gpu-cluster-avg" }) {
+            #expect(gpu.emphasis == .medium)
+        }
+    }
+
+    @Test func temperatureUnitConversionAndFormattingWork() {
+        #expect(TemperatureUnit.celsius.convert(fromCelsius: 68).rounded() == 68)
+        #expect(TemperatureUnit.fahrenheit.convert(fromCelsius: 0).rounded() == 32)
+        #expect(TemperatureUnit.fahrenheit.convert(fromCelsius: 68).rounded() == 154)
+        #expect(TemperatureUnit.fahrenheit.convert(fromCelsius: 95).rounded() == 203)
+
+        #expect(ColdBrewFormatter.temperatureWithDegree(68, unit: .celsius) == "68°")
+        #expect(ColdBrewFormatter.temperatureWithDegree(68, unit: .fahrenheit) == "154°")
+        #expect(ColdBrewFormatter.temperatureWithUnit(68, unit: .celsius) == "68°C")
+        #expect(ColdBrewFormatter.temperatureWithUnit(68, unit: .fahrenheit) == "154°F")
+    }
+
+    @Test @MainActor func storeNavigatesToSensorsAndSwitchesTemperatureUnit() {
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 68, rpm: 3120),
+            initialTemperatureUnit: .celsius,
+            autoStartPolling: false
+        )
+
+        #expect(store.activePopoverPage == .overview)
+        #expect(store.statusBarTempText == "68°")
+
+        store.openSensors()
+        #expect(store.activePopoverPage == .sensors)
+
+        store.setTemperatureUnit(.fahrenheit)
+        #expect(store.temperatureUnit == .fahrenheit)
+        #expect(store.statusBarTempText == "154°")
+
+        store.returnToOverview()
+        #expect(store.activePopoverPage == .overview)
     }
 
     @Test func headerSubtitleExcludesFanCountWhenMultipleFansPresent() {
@@ -134,6 +200,39 @@ struct ColdBrewTests {
         let rpm68Gentle = SmartFanCurve.targetRPM(temperatureC: 68, profile: .gentle, minRPM: minRPM, maxRPM: maxRPM)
         #expect(rpm68Aggressive > rpm68Balanced)
         #expect(rpm68Balanced > rpm68Gentle)
+        #expect(rpm68Balanced > baseline68 + 1500)
+
+        for profile in SmartCurveProfile.allCases {
+            var previousFraction = -1.0
+            for temp in 40...95 {
+                let t = Double(temp)
+                let fraction = SmartFanCurve.proactiveFraction(temperatureC: t, profile: profile)
+                let baseline = SmartFanCurve.macOSBaselineFraction(temperatureC: t)
+                #expect(fraction >= baseline)
+                #expect(fraction >= previousFraction)
+                previousFraction = fraction
+            }
+        }
+
+        // M2 Pro hardware bounds (2317...6800 RPM) under moderate 60°C load
+        let m2Balanced60 = SmartFanCurve.targetRPM(temperatureC: 60, profile: .balanced, minRPM: 2317, maxRPM: 6800)
+        let m2Gentle60 = SmartFanCurve.targetRPM(temperatureC: 60, profile: .gentle, minRPM: 2317, maxRPM: 6800)
+        #expect(m2Balanced60 >= 2900)
+        #expect(m2Gentle60 > 2410)
+    }
+
+    @Test func smcLiveKeyExtractionDeduplicatesAppleSiliconTripletsAndPairs() {
+        let sampleKeys = [
+            "Tp00", "Tp01", "Tp02",
+            "Tp08", "Tp09", "Tp0A",
+            "Tp1A", "Tp1B", "Tp1C",
+            "Tg0W", "Tg0X", "Tg0e", "Tg0f"
+        ]
+        #expect(SMCClient.extractLiveKeys(prefix: "Tp", from: sampleKeys) == ["Tp02", "Tp0A", "Tp1C"])
+        #expect(SMCClient.extractLiveKeys(prefix: "Tg", from: sampleKeys) == ["Tg0X", "Tg0f"])
+
+        let spacedKeys = ["Tp01", "Tp05", "Tp09"]
+        #expect(SMCClient.extractLiveKeys(prefix: "Tp", from: spacedKeys) == ["Tp01", "Tp05", "Tp09"])
     }
 
     @Test func manualPresetsScaleAndFormatCorrectly() {
@@ -226,6 +325,107 @@ struct ColdBrewTests {
         #expect(backend.restoreAllCalls == 1)
     }
 
+    // MARK: - Shutdown & Quit Coordination
+
+    @Test @MainActor func storeShutdownIsIdempotentAndRestoresFansOnce() async {
+        let backend = MockFanControlBackend()
+        let awakeBackend = MockPowerAssertionBackend()
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: backend,
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 62, rpm: 3200),
+            autoStartPolling: false
+        )
+
+        await store.selectFanMode(.smart)
+        store.awakeManager.setActive(true)
+        #expect(store.awakeManager.isActive)
+
+        await store.shutdown()
+        await store.shutdown()
+
+        #expect(backend.restoreAllCalls == 1)
+        #expect(!store.awakeManager.isActive)
+        #expect(awakeBackend.releasedIDs.count == 1)
+    }
+
+    @Test @MainActor func quitCoordinatorTerminatesImmediatelyWhenNoFanControlActive() {
+        var terminateCalls = 0
+        var replies: [Bool] = []
+        let coordinator = ColdBrewQuitCoordinator(
+            shutdownTimeout: 0.2,
+            beginShutdown: { nil },
+            performTerminate: { terminateCalls += 1 },
+            replyToTerminate: { replies.append($0) }
+        )
+
+        coordinator.requestQuit()
+        #expect(coordinator.didCompleteShutdown)
+        #expect(terminateCalls == 1)
+        #expect(coordinator.handleApplicationShouldTerminate() == .terminateNow)
+        #expect(replies.isEmpty)
+
+        var externalReplies: [Bool] = []
+        let externalCoordinator = ColdBrewQuitCoordinator(
+            shutdownTimeout: 0.2,
+            beginShutdown: { nil },
+            performTerminate: {},
+            replyToTerminate: { externalReplies.append($0) }
+        )
+        #expect(externalCoordinator.handleApplicationShouldTerminate() == .terminateNow)
+        #expect(externalCoordinator.didCompleteShutdown)
+        #expect(externalReplies.isEmpty)
+    }
+
+    @Test @MainActor func quitCoordinatorTimesOutAndTerminatesEvenWhenFanRestoreHangs() async {
+        var terminateCalls = 0
+        let coordinator = ColdBrewQuitCoordinator(
+            shutdownTimeout: 0.15,
+            beginShutdown: {
+                { try? await Task.sleep(for: .seconds(10)) }
+            },
+            performTerminate: { terminateCalls += 1 },
+            replyToTerminate: { _ in }
+        )
+
+        let startedAt = Date()
+        coordinator.requestQuit()
+
+        let deadline = Date().addingTimeInterval(1.5)
+        while terminateCalls == 0 && Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+
+        let elapsed = Date().timeIntervalSince(startedAt)
+        #expect(terminateCalls == 1)
+        #expect(coordinator.didCompleteShutdown)
+        #expect(elapsed < 1.0)
+    }
+
+    @Test @MainActor func quitCoordinatorExternalTerminateLaterRepliesOnCommonRunLoopEvenWhenRestoreHangs() {
+        var replies: [Bool] = []
+        let coordinator = ColdBrewQuitCoordinator(
+            shutdownTimeout: 0.15,
+            beginShutdown: {
+                { try? await Task.sleep(for: .seconds(10)) }
+            },
+            performTerminate: {},
+            replyToTerminate: { replies.append($0) }
+        )
+
+        let reply = coordinator.handleApplicationShouldTerminate()
+        #expect(reply == .terminateLater)
+
+        let deadline = Date().addingTimeInterval(1.5)
+        while replies.isEmpty && Date() < deadline {
+            RunLoop.main.run(mode: .modalPanel, before: Date().addingTimeInterval(0.02))
+        }
+
+        #expect(replies == [true])
+        #expect(coordinator.didCompleteShutdown)
+    }
+
     // MARK: - Visual Snapshot Verification (Only writes PNGs when COLDBREW_SNAPSHOT_DIR is set)
 
     @Test @MainActor func popoverRendersAllThreeStatesCleanly() async throws {
@@ -264,10 +464,20 @@ struct ColdBrewTests {
         await manualStore.selectFanMode(.manual)
         await manualStore.applyManualPreset(ManualFanPreset.presets(minRPM: 1200, maxRPM: 6000)[2])
 
+        let sensorsStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleFullSensorsTelemetry(),
+            autoStartPolling: false
+        )
+        sensorsStore.openSensors()
+
         let states: [(name: String, store: ColdBrewStore)] = [
             ("automatico", autoStore),
             ("inteligente", smartStore),
-            ("personalizado", manualStore)
+            ("personalizado", manualStore),
+            ("sensores", sensorsStore)
         ]
 
         for entry in states {
@@ -317,6 +527,46 @@ struct ColdBrewTests {
             allSensors: sensors + (0..<19).map {
                 TemperatureSensor(id: "extra-\($0)", name: "Sensor \($0)", temperatureC: 35, category: .other, isHighlighted: false)
             },
+            hardwareModelName: "MacBook Pro",
+            isAvailable: true
+        )
+    }
+
+    private static func sampleFullSensorsTelemetry() -> TelemetrySnapshot {
+        let all: [TemperatureSensor] = [
+            TemperatureSensor(id: "airflow-left", name: "Airflow Left", temperatureC: 35, category: .airflow),
+            TemperatureSensor(id: "airflow-right", name: "Airflow Right", temperatureC: 35, category: .airflow),
+            TemperatureSensor(id: "airport-proximity", name: "Airport Proximity", temperatureC: 35, category: .wireless),
+            TemperatureSensor(id: "battery-main", name: "Battery", temperatureC: 31, category: .battery),
+            TemperatureSensor(id: "battery-gauge", name: "Battery Gas Gauge", temperatureC: 31, category: .battery),
+            TemperatureSensor(id: "cpu-core-avg", name: "CPU Core Average", temperatureC: 68, category: .cpu, emphasis: .strong),
+            TemperatureSensor(id: "cpu-e-0", name: "CPU Efficiency Core 1", temperatureC: 56, category: .cpu),
+            TemperatureSensor(id: "cpu-e-1", name: "CPU Efficiency Core 2", temperatureC: 55, category: .cpu),
+            TemperatureSensor(id: "cpu-p-0", name: "CPU Performance Core 1", temperatureC: 69, category: .cpu),
+            TemperatureSensor(id: "cpu-p-1", name: "CPU Performance Core 2", temperatureC: 68, category: .cpu),
+            TemperatureSensor(id: "gpu-cluster-0", name: "GPU Cluster 1", temperatureC: 64, category: .gpu),
+            TemperatureSensor(id: "gpu-cluster-1", name: "GPU Cluster 2", temperatureC: 63, category: .gpu),
+            TemperatureSensor(id: "gpu-cluster-avg", name: "GPU Cluster Average", temperatureC: 64, category: .gpu, emphasis: .medium),
+            TemperatureSensor(id: "power-manager-die-avg", name: "Power Manager Die Average", temperatureC: 52, category: .power),
+            TemperatureSensor(id: "power-supply-proximity", name: "Power Supply Proximity", temperatureC: 46, category: .power),
+            TemperatureSensor(id: "trackpad", name: "Trackpad", temperatureC: 30, category: .trackpad),
+            TemperatureSensor(id: "trackpad-actuator", name: "Trackpad Actuator", temperatureC: 29, category: .trackpad),
+            TemperatureSensor(id: "ssd-primary", name: "APPLE SSD AP1024Z", temperatureC: 38, category: .disk)
+        ]
+        let preview = [
+            all[5],
+            all[12],
+            all[13],
+            all[17]
+        ]
+        return TelemetrySnapshot(
+            cpuTemperatureC: 68,
+            fans: [
+                FanReading(id: 0, label: "Ventoinha esquerda", shortLabel: "Esq", currentRPM: 3120, minRPM: 1200, maxRPM: 6000, targetRPM: 3120, isManual: false),
+                FanReading(id: 1, label: "Ventoinha direita", shortLabel: "Dir", currentRPM: 3090, minRPM: 1200, maxRPM: 6000, targetRPM: 3090, isManual: false)
+            ],
+            previewSensors: preview,
+            allSensors: all,
             hardwareModelName: "MacBook Pro",
             isAvailable: true
         )
