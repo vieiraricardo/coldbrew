@@ -80,6 +80,31 @@ private final class MockPowerAssertionBackend: PowerAssertionBackend, @unchecked
     }
 }
 
+nonisolated private final class MockLoginItemBackend: LoginItemBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _enabled = false
+    var errorToThrow: Error?
+    private var _setCalls: [Bool] = []
+
+    var isEnabled: Bool {
+        lock.withLock { _enabled }
+    }
+
+    var setCalls: [Bool] {
+        lock.withLock { _setCalls }
+    }
+
+    func setEnabled(_ enabled: Bool) throws {
+        try lock.withLock {
+            _setCalls.append(enabled)
+            if let errorToThrow {
+                throw errorToThrow
+            }
+            _enabled = enabled
+        }
+    }
+}
+
 struct ColdBrewTests {
 
     // MARK: - SMC Binary Layout & Codecs
@@ -424,6 +449,227 @@ struct ColdBrewTests {
 
         #expect(replies == [true])
         #expect(coordinator.didCompleteShutdown)
+    }
+
+    // MARK: - Preferences
+
+    @Test @MainActor func preferencesPersistMigrateAndResetToDefaults() async {
+        let suiteName = "com.rvsoftlab.coldbrew.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Legacy migration from standalone temperature unit key
+        defaults.set(TemperatureUnit.fahrenheit.rawValue, forKey: ColdBrewPreferences.legacyTemperatureUnitKey)
+        let migrated = ColdBrewPreferences.load(from: defaults)
+        #expect(migrated.temperatureUnit == .fahrenheit)
+
+        // Full preferences persistence roundtrip
+        let customShortcut = GlobalShortcut(keyCode: 40, modifiers: GlobalShortcut.carbonCommandModifier | GlobalShortcut.carbonShiftModifier)
+        var modified = ColdBrewPreferences.default
+        modified.launchFanMode = .smart
+        modified.temperatureUnit = .fahrenheit
+        modified.pollingIntervalSeconds = 5
+        modified.referenceSensor = .maxCpuGpu
+        modified.safetyThresholdC = 88
+        modified.toggleAwakeShortcut = customShortcut
+        modified.togglePopoverShortcut = nil
+        modified.defaultSmartProfile = .aggressive
+        modified.smartDeadbandRPM = 100
+        modified.smartIdleBehavior = .macOSAutomatic
+        modified.showMenuBarTemperature = false
+        modified.showMenuBarRPM = false
+        modified.showMenuBarAwakeDot = false
+        modified.menuBarRPMFormat = .full
+        modified.defaultAwakeDuration = .minutes30
+        modified.defaultAllowDisplayDim = true
+        modified.activateAwakeOnLaunch = true
+        modified.save(to: defaults)
+
+        let reloaded = ColdBrewPreferences.load(from: defaults)
+        #expect(reloaded == modified)
+
+        // Store loads persisted preferences automatically and resets cleanly to defaults
+        let loginBackend = MockLoginItemBackend()
+        let configuredStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: loginBackend,
+            userDefaults: defaults,
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 60, rpm: 2400),
+            autoStartPolling: false,
+            persistPreferences: true
+        )
+        #expect(configuredStore.preferences == modified)
+        #expect(configuredStore.temperatureUnit == .fahrenheit)
+        #expect(configuredStore.smartProfile == .aggressive)
+        #expect(configuredStore.pollIntervalSeconds == 5)
+        #expect(configuredStore.safetyThresholdC == 88)
+        configuredStore.setLaunchAtLogin(true)
+        #expect(configuredStore.launchAtLogin)
+
+        var shortcutCallbackCount = 0
+        configuredStore.onShortcutsChanged = { shortcutCallbackCount += 1 }
+        configuredStore.resetPreferencesToDefaults()
+
+        #expect(configuredStore.preferences == .default)
+        #expect(configuredStore.temperatureUnit == .celsius)
+        #expect(configuredStore.smartProfile == .balanced)
+        #expect(configuredStore.pollIntervalSeconds == 2)
+        #expect(configuredStore.safetyThresholdC == 92)
+        #expect(!configuredStore.launchAtLogin)
+        #expect(shortcutCallbackCount == 1)
+        #expect(ColdBrewPreferences.load(from: defaults) == .default)
+    }
+
+    @Test @MainActor func storeAppliesPreferencesLiveForSafetyThresholdSmartIdleReferenceSensorMenuBarAndLoginItem() async {
+        let fanBackend = MockFanControlBackend()
+        let loginBackend = MockLoginItemBackend()
+        let awakeBackend = MockPowerAssertionBackend()
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: fanBackend,
+            loginItemBackend: loginBackend,
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 48, rpm: 3120),
+            autoStartPolling: false
+        )
+
+        // Menu bar RPM formatting toggle
+        #expect(store.statusBarRPMText == "3.1k")
+        store.setMenuBarRPMFormat(.full)
+        #expect(store.statusBarRPMText == "3.120")
+
+        // Reference sensor selection (CPU vs GPU vs max)
+        let splitTelemetry = TelemetrySnapshot(
+            cpuTemperatureC: 50,
+            fans: Self.sampleTelemetry(tempC: 50, rpm: 3000).fans,
+            previewSensors: [],
+            allSensors: [
+                TemperatureSensor(id: "cpu-core-avg", name: "CPU Core Average", temperatureC: 50, category: .cpu, emphasis: .strong),
+                TemperatureSensor(id: "gpu-cluster-avg", name: "GPU Cluster Average", temperatureC: 66, category: .gpu, emphasis: .medium)
+            ],
+            hardwareModelName: "MacBook Pro",
+            isAvailable: true
+        )
+        await store.ingestTelemetry(splitTelemetry)
+        #expect(store.referenceTemperatureC == 50)
+        store.setReferenceSensor(.gpuClusterAverage)
+        #expect(store.referenceTemperatureC == 66)
+        store.setReferenceSensor(.maxCpuGpu)
+        #expect(store.referenceTemperatureC == 66)
+
+        // Smart idle behavior: macOSAutomatic hands back control when below startTemperatureC (52°C)
+        await store.selectFanMode(.smart)
+        #expect(fanBackend.setRPMCalls.count == 2) // 66°C is above 52°C
+        store.setSmartIdleBehavior(.macOSAutomatic)
+        store.setReferenceSensor(.cpuCoreAverage) // now 50°C <= 52°C
+        await store.ingestTelemetry(splitTelemetry)
+        #expect(fanBackend.restoreAllCalls == 1)
+
+        // Configurable safety threshold triggers manual override at 86°C when set to 85°C
+        store.setSafetyThresholdC(85)
+        await store.selectFanMode(.manual)
+        await store.ingestTelemetry(Self.sampleTelemetry(tempC: 86, rpm: 4000))
+        #expect(store.fanMode == .automatic)
+        #expect(store.safetyOverrideActive)
+        #expect(fanBackend.restoreAllCalls == 2)
+
+        // Launch at login error propagation
+        loginBackend.errorToThrow = FanControlError.xpcFailed("Permissão negada")
+        store.setLaunchAtLogin(true)
+        #expect(!store.launchAtLogin)
+        #expect(store.loginItemErrorMessage != nil)
+    }
+
+    @Test func globalShortcutFormatsDefaultAndCustomCombosCorrectly() {
+        #expect(GlobalShortcut.defaultToggleAwake.displayString == "⌃⌥C")
+        #expect(GlobalShortcut.defaultTogglePopover.displayString == "⌃⌥F")
+
+        let cmdShiftK = GlobalShortcut(
+            keyCode: 40,
+            modifiers: GlobalShortcut.carbonCommandModifier | GlobalShortcut.carbonShiftModifier
+        )
+        #expect(cmdShiftK.displayString == "⇧⌘K")
+    }
+
+    @Test @MainActor func preferencesWindowOpensCenteredAtExactDimensionsWithoutTitlebarOverflow() {
+        let mainVisible = NSRect(x: 0, y: 64, width: 1800, height: 1066)
+        let ultrawideVisible = NSRect(x: -886, y: 1169, width: 3440, height: 1440)
+
+        #expect(
+            PreferencesWindowController.centeredWindowFrame(in: mainVisible)
+                == NSRect(x: 590, y: 304, width: 620, height: 587)
+        )
+        #expect(
+            PreferencesWindowController.centeredWindowFrame(in: ultrawideVisible)
+                == NSRect(x: 524, y: 1596, width: 620, height: 587)
+        )
+
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: MockLoginItemBackend(),
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 62, rpm: 2400),
+            autoStartPolling: false
+        )
+        let controller = PreferencesWindowController(store: store)
+        let frame = controller.prepareWindowForTesting(in: mainVisible)
+
+        #expect(frame == NSRect(x: 590, y: 304, width: 620, height: 587))
+        #expect(controller.windowLevelForTesting == .normal)
+    }
+
+    @Test @MainActor func preferencesViewRendersAllFourTabsCleanly() throws {
+        let outputDir = ProcessInfo.processInfo.environment["COLDBREW_SNAPSHOT_DIR"]
+        let awakeBackend = MockPowerAssertionBackend()
+        let loginBackend = MockLoginItemBackend()
+        try loginBackend.setEnabled(true)
+
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: loginBackend,
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 68, rpm: 3120),
+            autoStartPolling: false
+        )
+        store.setLaunchFanMode(.smart)
+        store.setLaunchAtLogin(true)
+
+        let tabs: [(name: String, tab: PreferencesTab)] = [
+            ("geral", .general),
+            ("curva", .smartCurve),
+            ("barra", .menuBar),
+            ("desperto", .awake)
+        ]
+
+        for entry in tabs {
+            let view = ColdBrewPreferencesView(
+                store: store,
+                initialTab: entry.tab,
+                useLiveGlassBackdrop: false,
+                showMockWindowControls: true
+            )
+            .padding(24)
+            .background(ColdBrewTheme.bgBase)
+
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2.0
+            let cgImage = renderer.cgImage
+            #expect(cgImage != nil)
+
+            if let outputDir, let cgImage {
+                let url = URL(fileURLWithPath: outputDir).appendingPathComponent("preferences-\(entry.name).png")
+                let rep = NSBitmapImageRep(cgImage: cgImage)
+                let png = rep.representation(using: .png, properties: [:])
+                #expect(png != nil)
+                if let png {
+                    try png.write(to: url)
+                }
+            }
+        }
     }
 
     // MARK: - Visual Snapshot Verification (Only writes PNGs when COLDBREW_SNAPSHOT_DIR is set)

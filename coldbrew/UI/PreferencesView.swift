@@ -1,0 +1,804 @@
+import SwiftUI
+
+struct ColdBrewPreferencesView: View {
+    @Bindable var store: ColdBrewStore
+    @State private var selectedTab: PreferencesTab
+    @State private var showResetConfirmation = false
+    @Namespace private var sidebarNamespace
+    @Namespace private var unitNamespace
+    @Namespace private var profileNamespace
+    @Namespace private var formatNamespace
+    @Namespace private var durationNamespace
+
+    var useLiveGlassBackdrop: Bool = true
+    var showMockWindowControls: Bool = false
+
+    init(
+        store: ColdBrewStore,
+        initialTab: PreferencesTab = .general,
+        useLiveGlassBackdrop: Bool = true,
+        showMockWindowControls: Bool = false
+    ) {
+        self.store = store
+        self._selectedTab = State(initialValue: initialTab)
+        self.useLiveGlassBackdrop = useLiveGlassBackdrop
+        self.showMockWindowControls = showMockWindowControls
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebarSection
+            contentPane
+        }
+        .frame(width: 620, height: 587)
+        .background {
+            if useLiveGlassBackdrop {
+                ZStack {
+                    VisualEffectGlassBackground()
+                    ColdBrewTheme.surfaceGlass
+                }
+            } else {
+                Color(red: 18 / 255, green: 22 / 255, blue: 29 / 255, opacity: 0.92)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous)
+                .strokeBorder(ColdBrewTheme.borderGlass, lineWidth: 1)
+        }
+        .overlay(alignment: .top) {
+            RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                .mask(
+                    VStack(spacing: 0) {
+                        Rectangle().frame(height: 18)
+                        Spacer()
+                    }
+                )
+                .allowsHitTesting(false)
+        }
+        .environment(\.colorScheme, .dark)
+        .ignoresSafeArea()
+    }
+
+    // MARK: - Sidebar
+
+    private var sidebarSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if showMockWindowControls {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(Color.white.opacity(0.18))
+                        .overlay { Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1) }
+                        .frame(width: 11, height: 11)
+                    Circle()
+                        .fill(Color.white.opacity(0.14))
+                        .overlay { Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                        .frame(width: 11, height: 11)
+                    Circle()
+                        .fill(Color.white.opacity(0.14))
+                        .overlay { Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                        .frame(width: 11, height: 11)
+                }
+                .padding(.horizontal, 6)
+            } else {
+                Color.clear
+                    .frame(height: 14)
+            }
+
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        }
+                    ColdBrewSwirlIcon(size: 13)
+                }
+                .frame(width: 22, height: 22)
+
+                Text("Cold Brew")
+                    .font(ColdBrewFont.sans(13, weight: .semibold))
+                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+
+            VStack(spacing: 3) {
+                ForEach(PreferencesTab.allCases) { tab in
+                    let isSelected = selectedTab == tab
+                    let iconColor = isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary
+                    Button {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                            selectedTab = tab
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            sidebarIcon(for: tab, color: iconColor, isSelected: isSelected)
+                                .frame(width: 18, height: 18)
+
+                            Text(tab.title)
+                                .font(ColdBrewFont.sans(12, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 30)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(ColdBrewTheme.surfaceElevated)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                    }
+                                    .matchedGeometryEffect(id: "prefSidebarTab", in: sidebarNamespace)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(
+                        ColdBrewInteractiveButtonStyle(
+                            cornerRadius: 8,
+                            pressScale: 0.97,
+                            hoverFillOpacity: isSelected ? 0.03 : 0.06,
+                            pressFillOpacity: 0.10
+                        )
+                    )
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 16)
+        .padding(.bottom, 14)
+        .padding(.horizontal, 10)
+        .frame(width: 176)
+        .frame(maxHeight: .infinity)
+        .background(Color(red: 9 / 255, green: 12 / 255, blue: 16 / 255, opacity: 0.38))
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(ColdBrewTheme.borderSubtle)
+                .frame(width: 1)
+        }
+    }
+
+    @ViewBuilder
+    private func sidebarIcon(for tab: PreferencesTab, color: Color, isSelected: Bool) -> some View {
+        switch tab {
+        case .general:
+            SlidersTabIcon(size: 13, color: color)
+        case .smartCurve:
+            CurveTabIcon(size: 13, color: color)
+        case .menuBar:
+            MenuBarTabIcon(size: 13, color: color)
+        case .awake:
+            CoffeeCupIcon(isActive: isSelected, size: 13, showSteam: false, overrideColor: color)
+        }
+    }
+
+    // MARK: - Content Pane
+
+    private var contentPane: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selectedTab.title)
+                    .font(ColdBrewFont.sans(15, weight: .semibold))
+                    .tracking(-0.225)
+                    .foregroundStyle(ColdBrewTheme.textPrimary)
+
+                Text(selectedTab.subtitle)
+                    .font(ColdBrewFont.sans(11))
+                    .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            ZStack(alignment: .top) {
+                switch selectedTab {
+                case .general:
+                    generalTabContent
+                        .transition(.opacity.combined(with: .offset(y: 4)))
+                case .smartCurve:
+                    smartCurveTabContent
+                        .transition(.opacity.combined(with: .offset(y: 4)))
+                case .menuBar:
+                    menuBarTabContent
+                        .transition(.opacity.combined(with: .offset(y: 4)))
+                case .awake:
+                    awakeTabContent
+                        .transition(.opacity.combined(with: .offset(y: 4)))
+                }
+            }
+            .clipped()
+            .animation(.spring(response: 0.25, dampingFraction: 0.88), value: selectedTab)
+
+            Spacer(minLength: 0)
+
+            footerBar
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var footerBar: some View {
+        HStack {
+            if let errorMessage = store.loginItemErrorMessage {
+                Text(errorMessage)
+                    .font(ColdBrewFont.sans(11))
+                    .foregroundStyle(ColdBrewTheme.accentBrew)
+                    .lineLimit(1)
+            } else {
+                Text(showResetConfirmation ? "Padrões restaurados" : "Alterações aplicadas automaticamente")
+                    .font(ColdBrewFont.sans(11))
+                    .foregroundStyle(showResetConfirmation ? ColdBrewTheme.textSecondary : ColdBrewTheme.textMonoMuted)
+            }
+
+            Spacer()
+
+            Button {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                    store.resetPreferencesToDefaults()
+                    showResetConfirmation = true
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2))
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        showResetConfirmation = false
+                    }
+                }
+            } label: {
+                Text("Restaurar padrões")
+                    .font(ColdBrewFont.sans(11, weight: .medium))
+                    .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.white.opacity(0.06))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.11), lineWidth: 1)
+                            }
+                    }
+            }
+            .buttonStyle(
+                ColdBrewInteractiveButtonStyle(
+                    cornerRadius: 7,
+                    pressScale: 0.96,
+                    hoverFillOpacity: 0.05,
+                    pressFillOpacity: 0.11
+                )
+            )
+        }
+        .padding(.top, 4)
+    }
+
+    // MARK: - Tab 1: Geral
+
+    private var generalTabContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            settingsGroup(title: "SISTEMA E LEITURA") {
+                settingsRow(title: "Abrir ao iniciar o macOS", verticalPadding: 10, showsDivider: true) {
+                    ColdBrewToggle(isOn: store.launchAtLogin, style: .preferences) {
+                        store.setLaunchAtLogin(!store.launchAtLogin)
+                    }
+                }
+
+                settingsRow(title: "Modo ao iniciar", showsDivider: true) {
+                    ColdBrewMenuPicker(
+                        selectedLabel: store.preferences.launchFanMode.title,
+                        options: FanMode.allCases,
+                        optionLabel: \.title,
+                        selection: store.preferences.launchFanMode
+                    ) { mode in
+                        store.setLaunchFanMode(mode)
+                    }
+                }
+
+                settingsRow(title: "Unidade de temperatura", showsDivider: true) {
+                    temperatureUnitSegmented
+                }
+
+                settingsRow(title: "Intervalo dos sensores", showsDivider: false) {
+                    ColdBrewMenuPicker(
+                        selectedLabel: "\(Int(store.preferences.pollingIntervalSeconds))s",
+                        options: ColdBrewPreferences.pollingIntervalOptions,
+                        optionLabel: { "\(Int($0))s" },
+                        selection: store.preferences.pollingIntervalSeconds,
+                        usesMonospacedFont: true
+                    ) { interval in
+                        store.setPollingInterval(interval)
+                    }
+                }
+            }
+
+            settingsGroup(title: "PROTEÇÃO TÉRMICA") {
+                settingsRow(title: "Sensor de referência", showsDivider: true) {
+                    ColdBrewMenuPicker(
+                        selectedLabel: store.preferences.referenceSensor.title,
+                        options: ReferenceThermalSensor.allCases,
+                        optionLabel: \.title,
+                        selection: store.preferences.referenceSensor
+                    ) { sensor in
+                        store.setReferenceSensor(sensor)
+                    }
+                }
+
+                settingsRow(
+                    title: "Retomar automático acima de",
+                    subtitle: "Sobrepõe o modo manual se o Mac aquecer demais",
+                    verticalPadding: 10,
+                    showsDivider: false
+                ) {
+                    ColdBrewMenuPicker(
+                        selectedLabel: ColdBrewFormatter.temperatureWithUnit(store.preferences.safetyThresholdC, unit: store.temperatureUnit),
+                        options: ColdBrewPreferences.safetyThresholdOptionsC,
+                        optionLabel: { ColdBrewFormatter.temperatureWithUnit($0, unit: store.temperatureUnit) },
+                        selection: store.preferences.safetyThresholdC,
+                        usesMonospacedFont: true
+                    ) { threshold in
+                        store.setSafetyThresholdC(threshold)
+                    }
+                }
+            }
+
+            settingsGroup(title: "ATALHOS GLOBAIS") {
+                settingsRow(title: "Alternar Manter desperto", showsDivider: true) {
+                    ColdBrewShortcutRecorderButton(shortcut: store.preferences.toggleAwakeShortcut) { shortcut in
+                        store.setToggleAwakeShortcut(shortcut)
+                    }
+                }
+
+                settingsRow(title: "Abrir janela do Cold Brew", showsDivider: false) {
+                    ColdBrewShortcutRecorderButton(shortcut: store.preferences.togglePopoverShortcut) { shortcut in
+                        store.setTogglePopoverShortcut(shortcut)
+                    }
+                }
+            }
+        }
+    }
+
+    private var temperatureUnitSegmented: some View {
+        HStack(spacing: 0) {
+            ForEach(TemperatureUnit.allCases) { unit in
+                let isSelected = store.temperatureUnit == unit
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                        store.setTemperatureUnit(unit)
+                    }
+                } label: {
+                    Text(unit.symbol)
+                        .font(ColdBrewFont.mono(10, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                        .frame(width: 28, height: 20)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(ColdBrewTheme.surfaceElevated)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                    }
+                                    .matchedGeometryEffect(id: "prefUnitPill", in: unitNamespace)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(
+                    ColdBrewInteractiveButtonStyle(
+                        cornerRadius: 5,
+                        pressScale: 0.94,
+                        hoverFillOpacity: isSelected ? 0.03 : 0.07,
+                        pressFillOpacity: 0.11
+                    )
+                )
+            }
+        }
+        .animation(.spring(response: 0.24, dampingFraction: 0.84), value: store.temperatureUnit)
+        .padding(2)
+        .background {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(ColdBrewTheme.segmentedTrackFill)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                }
+        }
+    }
+
+    // MARK: - Tab 2: Curva Inteligente
+
+    private var smartCurveTabContent: some View {
+        let activeProfile = store.preferences.defaultSmartProfile
+        let sampleTempC = store.telemetry.isAvailable ? store.referenceTemperatureC : 62
+        let minRPM = store.telemetry.minFanRPM
+        let maxRPM = store.telemetry.maxFanRPM
+        let proactiveRPM = SmartFanCurve.targetRPM(temperatureC: sampleTempC, profile: activeProfile, minRPM: minRPM, maxRPM: maxRPM)
+        let baselineRPM = SmartFanCurve.macOSBaselineRPM(temperatureC: sampleTempC, minRPM: minRPM, maxRPM: maxRPM)
+        let deltaRPM = max(0, proactiveRPM - baselineRPM)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            settingsGroup(title: "PERFIL E VISUALIZAÇÃO") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Perfil padrão")
+                            .font(ColdBrewFont.sans(12, weight: .medium))
+                            .foregroundStyle(ColdBrewTheme.textPrimary)
+
+                        Spacer()
+
+                        Text("Início \(ColdBrewFormatter.temperatureWithUnit(activeProfile.startTemperatureC, unit: store.temperatureUnit))")
+                            .font(ColdBrewFont.mono(11))
+                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                    }
+
+                    HStack(spacing: 4) {
+                        ForEach(SmartCurveProfile.allCases) { profile in
+                            let isSelected = activeProfile == profile
+                            Button {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                                    store.setDefaultSmartProfile(profile)
+                                }
+                            } label: {
+                                Text(profile.title)
+                                    .font(ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 24)
+                                    .background {
+                                        if isSelected {
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .fill(ColdBrewTheme.surfaceElevated)
+                                                .overlay {
+                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                        .strokeBorder(ColdBrewTheme.borderActiveControl, lineWidth: 1)
+                                                }
+                                                .matchedGeometryEffect(id: "prefProfilePill", in: profileNamespace)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(
+                                ColdBrewInteractiveButtonStyle(
+                                    cornerRadius: 6,
+                                    pressScale: 0.96,
+                                    hoverFillOpacity: isSelected ? 0.03 : 0.06,
+                                    pressFillOpacity: 0.10
+                                )
+                            )
+                        }
+                    }
+                    .animation(.spring(response: 0.24, dampingFraction: 0.84), value: activeProfile)
+                    .padding(3)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(ColdBrewTheme.segmentedTrackFill)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                            }
+                    }
+
+                    SmartCurveChartView(
+                        cpuTemperatureC: sampleTempC,
+                        profile: activeProfile,
+                        deltaRPM: deltaRPM,
+                        unit: store.temperatureUnit
+                    )
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+
+            settingsGroup(title: "SENSIBILIDADE") {
+                settingsRow(
+                    title: "Histerese (banda morta)",
+                    subtitle: "Diferença mínima de RPM para ajustar ventoinhas",
+                    verticalPadding: 10,
+                    showsDivider: true
+                ) {
+                    ColdBrewMenuPicker(
+                        selectedLabel: "\(Int(store.preferences.smartDeadbandRPM)) RPM",
+                        options: ColdBrewPreferences.smartDeadbandOptionsRPM,
+                        optionLabel: { "\(Int($0)) RPM" },
+                        selection: store.preferences.smartDeadbandRPM,
+                        usesMonospacedFont: true
+                    ) { deadband in
+                        store.setSmartDeadbandRPM(deadband)
+                    }
+                }
+
+                settingsRow(
+                    title: "Abaixo da temperatura de início",
+                    subtitle: "Como agir enquanto o Mac estiver frio",
+                    verticalPadding: 10,
+                    showsDivider: false
+                ) {
+                    ColdBrewMenuPicker(
+                        selectedLabel: store.preferences.smartIdleBehavior.title,
+                        options: SmartIdleBehavior.allCases,
+                        optionLabel: \.title,
+                        selection: store.preferences.smartIdleBehavior
+                    ) { behavior in
+                        store.setSmartIdleBehavior(behavior)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Tab 3: Barra de Menu
+
+    private var menuBarTabContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            settingsGroup(title: "PRÉVIA") {
+                HStack {
+                    Spacer()
+                    MenuBarStatusView(store: store, isPopoverOpen: false, previewAwakeDot: true)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(ColdBrewTheme.segmentedTrackFill)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                                }
+                        }
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+            }
+
+            settingsGroup(title: "EXIBIÇÃO") {
+                settingsRow(title: "Mostrar temperatura", verticalPadding: 10, showsDivider: true) {
+                    ColdBrewToggle(isOn: store.preferences.showMenuBarTemperature, style: .preferences) {
+                        store.setShowMenuBarTemperature(!store.preferences.showMenuBarTemperature)
+                    }
+                }
+
+                settingsRow(title: "Mostrar rotação (RPM)", verticalPadding: 10, showsDivider: true) {
+                    ColdBrewToggle(isOn: store.preferences.showMenuBarRPM, style: .preferences) {
+                        store.setShowMenuBarRPM(!store.preferences.showMenuBarRPM)
+                    }
+                }
+
+                settingsRow(
+                    title: "Indicador de Manter desperto",
+                    subtitle: "Ponto âmbar quando o Mac estiver ativo",
+                    verticalPadding: 10,
+                    showsDivider: true
+                ) {
+                    ColdBrewToggle(isOn: store.preferences.showMenuBarAwakeDot, style: .preferences) {
+                        store.setShowMenuBarAwakeDot(!store.preferences.showMenuBarAwakeDot)
+                    }
+                }
+
+                settingsRow(title: "Formato da rotação", showsDivider: false) {
+                    HStack(spacing: 0) {
+                        ForEach(MenuBarRPMFormat.allCases) { format in
+                            let isSelected = store.preferences.menuBarRPMFormat == format
+                            Button {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                                    store.setMenuBarRPMFormat(format)
+                                }
+                            } label: {
+                                Text(format.title)
+                                    .font(ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 20)
+                                    .background {
+                                        if isSelected {
+                                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                                .fill(ColdBrewTheme.surfaceElevated)
+                                                .overlay {
+                                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                                }
+                                                .matchedGeometryEffect(id: "prefFormatPill", in: formatNamespace)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(
+                                ColdBrewInteractiveButtonStyle(
+                                    cornerRadius: 5,
+                                    pressScale: 0.95,
+                                    hoverFillOpacity: isSelected ? 0.03 : 0.07,
+                                    pressFillOpacity: 0.11
+                                )
+                            )
+                        }
+                    }
+                    .animation(.spring(response: 0.24, dampingFraction: 0.84), value: store.preferences.menuBarRPMFormat)
+                    .padding(2)
+                    .background {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(ColdBrewTheme.segmentedTrackFill)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                            }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Tab 4: Manter Desperto
+
+    private var awakeTabContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            settingsGroup(title: "PADRÕES DE ATIVAÇÃO") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Duração padrão ao ativar")
+                        .font(ColdBrewFont.sans(12, weight: .medium))
+                        .foregroundStyle(ColdBrewTheme.textPrimary)
+
+                    HStack(spacing: 4) {
+                        ForEach(AwakeDuration.allCases) { duration in
+                            let isSelected = store.preferences.defaultAwakeDuration == duration
+                            Button {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                                    store.setDefaultAwakeDuration(duration)
+                                }
+                            } label: {
+                                Text(duration.title)
+                                    .font(
+                                        duration == .indefinite
+                                            ? ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium)
+                                            : ColdBrewFont.mono(11, weight: isSelected ? .semibold : .medium)
+                                    )
+                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 24)
+                                    .background {
+                                        if isSelected {
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .fill(ColdBrewTheme.surfaceElevated)
+                                                .overlay {
+                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                        .strokeBorder(ColdBrewTheme.borderActiveControl, lineWidth: 1)
+                                                }
+                                                .matchedGeometryEffect(id: "prefAwakeDurationPill", in: durationNamespace)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(
+                                ColdBrewInteractiveButtonStyle(
+                                    cornerRadius: 6,
+                                    pressScale: 0.96,
+                                    hoverFillOpacity: isSelected ? 0.03 : 0.06,
+                                    pressFillOpacity: 0.10
+                                )
+                            )
+                        }
+                    }
+                    .animation(.spring(response: 0.24, dampingFraction: 0.84), value: store.preferences.defaultAwakeDuration)
+                    .padding(3)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(ColdBrewTheme.segmentedTrackFill)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                            }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(ColdBrewTheme.borderSubtle)
+                        .frame(height: 1)
+                }
+
+                settingsRow(
+                    title: "Permitir escurecer display por padrão",
+                    subtitle: "Reduz o brilho da tela sem suspender o Mac",
+                    verticalPadding: 10,
+                    showsDivider: true
+                ) {
+                    ColdBrewToggle(isOn: store.preferences.defaultAllowDisplayDim, style: .preferences) {
+                        store.setDefaultAllowDisplayDim(!store.preferences.defaultAllowDisplayDim)
+                    }
+                }
+
+                settingsRow(title: "Ativar ao abrir o Cold Brew", verticalPadding: 10, showsDivider: false) {
+                    ColdBrewToggle(isOn: store.preferences.activateAwakeOnLaunch, style: .preferences) {
+                        store.setActivateAwakeOnLaunch(!store.preferences.activateAwakeOnLaunch)
+                    }
+                }
+            }
+
+            settingsGroup(title: "COMPORTAMENTO NO MACOS") {
+                HStack(alignment: .top, spacing: 10) {
+                    Circle()
+                        .fill(ColdBrewTheme.accentBrew)
+                        .frame(width: 5, height: 5)
+                        .padding(.top, 5)
+
+                    Text("Asserções nativas do IOKit evitam o repouso automático com a tampa aberta e são liberadas imediatamente ao desligar o recurso ou sair do Cold Brew.")
+                        .font(ColdBrewFont.sans(11))
+                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+            }
+        }
+    }
+
+    // MARK: - Group & Row Helpers
+
+    private func settingsGroup<Content: View>(
+        title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(ColdBrewFont.sans(10, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                .padding(.horizontal, 2)
+
+            VStack(spacing: 0) {
+                content()
+            }
+            .frame(maxWidth: .infinity)
+            .background(Color.white.opacity(0.035))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+            }
+        }
+    }
+
+    private func settingsRow<Control: View>(
+        title: String,
+        subtitle: String? = nil,
+        verticalPadding: CGFloat = 9,
+        showsDivider: Bool,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(ColdBrewFont.sans(12, weight: .medium))
+                    .foregroundStyle(ColdBrewTheme.textPrimary)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(ColdBrewFont.sans(11))
+                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            control()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, verticalPadding)
+        .overlay(alignment: .bottom) {
+            if showsDivider {
+                Rectangle()
+                    .fill(ColdBrewTheme.borderSubtle)
+                    .frame(height: 1)
+            }
+        }
+    }
+}

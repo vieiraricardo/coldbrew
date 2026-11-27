@@ -140,6 +140,9 @@ final class ColdBrewAppDelegate: NSObject, NSApplicationDelegate {
                 self?.quitCoordinator?.requestQuit()
             }
         )
+        Task { @MainActor in
+            await store.applyStartupPreferences()
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

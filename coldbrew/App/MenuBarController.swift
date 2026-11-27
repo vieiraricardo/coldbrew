@@ -16,6 +16,8 @@ private final class ColdBrewFloatingPanel: NSPanel {
 @MainActor
 final class MenuBarController: NSObject {
     private let store: ColdBrewStore
+    private let hotKeyBackend: GlobalHotKeyBackend
+    private let preferencesWindowController: PreferencesWindowController
     private let onQuitRequested: (() -> Void)?
     private let statusItem: NSStatusItem
     private let statusHostingView: PassthroughHostingView<MenuBarStatusView>
@@ -23,6 +25,7 @@ final class MenuBarController: NSObject {
     private let popoverHostingController: NSHostingController<AnyView>
 
     private var globalClickMonitor: Any?
+    private var localClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var frameObserver: NSObjectProtocol?
     private var observationTask: Task<Void, Never>?
@@ -31,8 +34,14 @@ final class MenuBarController: NSObject {
     private var didRemoveStatusItem = false
     private var targetPanelFrame: NSRect = .zero
 
-    init(store: ColdBrewStore, onQuitRequested: (() -> Void)? = nil) {
+    init(
+        store: ColdBrewStore,
+        hotKeyBackend: GlobalHotKeyBackend = CarbonHotKeyBackend(),
+        onQuitRequested: (() -> Void)? = nil
+    ) {
         self.store = store
+        self.hotKeyBackend = hotKeyBackend
+        self.preferencesWindowController = PreferencesWindowController(store: store)
         self.onQuitRequested = onQuitRequested
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.statusHostingView = PassthroughHostingView(
@@ -52,6 +61,9 @@ final class MenuBarController: NSObject {
         popoverHostingController.rootView = AnyView(
             ColdBrewPopoverView(
                 store: store,
+                onOpenPreferences: { [weak self] in
+                    self?.openPreferences()
+                },
                 onLayoutChange: { [weak self] in
                     self?.scheduleAnimatedPanelResize()
                 },
@@ -61,14 +73,21 @@ final class MenuBarController: NSObject {
             )
         )
 
+        store.onShortcutsChanged = { [weak self] in
+            self?.registerGlobalHotKeys()
+        }
+
         configureStatusButton()
         configurePopoverPanel()
+        registerGlobalHotKeys()
         observeUIState()
     }
 
     func prepareForTermination() {
         observationTask?.cancel()
         observationTask = nil
+        hotKeyBackend.unregisterAll()
+        preferencesWindowController.close()
         removeEventMonitors()
         if let frameObserver {
             NotificationCenter.default.removeObserver(frameObserver)
@@ -131,7 +150,8 @@ final class MenuBarController: NSObject {
             var lastSnapshot = ""
             while !Task.isCancelled {
                 guard let self else { break }
-                let signature = "\(self.store.statusBarTempText)|\(self.store.statusBarRPMText)|\(self.store.awakeManager.isActive)|\(self.store.fanMode.rawValue)|\(self.store.activePopoverPage.rawValue)|\(self.store.temperatureUnit.rawValue)|\(self.store.telemetry.fans.count)|\(self.store.telemetry.previewSensors.count)|\(self.store.telemetry.totalSensorCount)|\(self.store.authErrorMessage ?? "")|\(self.store.isAuthorizing)|\(self.store.safetyOverrideActive)"
+                let prefs = self.store.preferences
+                let signature = "\(self.store.statusBarTempText)|\(self.store.statusBarRPMText)|\(self.store.awakeManager.isActive)|\(self.store.fanMode.rawValue)|\(self.store.activePopoverPage.rawValue)|\(self.store.temperatureUnit.rawValue)|\(self.store.telemetry.fans.count)|\(self.store.telemetry.previewSensors.count)|\(self.store.telemetry.totalSensorCount)|\(self.store.authErrorMessage ?? "")|\(self.store.isAuthorizing)|\(self.store.safetyOverrideActive)|\(prefs.showMenuBarTemperature)|\(prefs.showMenuBarRPM)|\(prefs.showMenuBarAwakeDot)|\(prefs.menuBarRPMFormat.rawValue)|\(prefs.referenceSensor.rawValue)|\(prefs.safetyThresholdC)"
                 if signature != lastSnapshot {
                     lastSnapshot = signature
                     self.updateStatusItemLayout()
@@ -304,6 +324,16 @@ final class MenuBarController: NSObject {
             }
         }
 
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self, self.isPopoverOpen else { return event }
+            let clickedWindow = event.window
+            let statusWindow = self.statusItem.button?.window
+            if clickedWindow !== self.popoverPanel && clickedWindow !== statusWindow {
+                self.closePopover(animated: true)
+            }
+            return event
+        }
+
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             guard let self else { return event }
             if event.keyCode == 53 { // Esc
@@ -315,12 +345,36 @@ final class MenuBarController: NSObject {
                 }
                 return nil
             }
-            if event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
-               event.charactersIgnoringModifiers?.lowercased() == "q" {
-                self.quitApplication()
-                return nil
+            if event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) {
+                if event.charactersIgnoringModifiers?.lowercased() == "q" {
+                    self.quitApplication()
+                    return nil
+                }
+                if event.charactersIgnoringModifiers == "," {
+                    self.openPreferences()
+                    return nil
+                }
             }
             return event
+        }
+    }
+
+    private func openPreferences() {
+        closePopover(animated: true)
+        preferencesWindowController.show(preferredScreen: statusItem.button?.window?.screen)
+    }
+
+    private func registerGlobalHotKeys() {
+        let selfRef = WeakReference(self)
+        hotKeyBackend.register(action: .toggleAwake, shortcut: store.preferences.toggleAwakeShortcut) {
+            Task { @MainActor in
+                selfRef.value?.store.awakeManager.toggle()
+            }
+        }
+        hotKeyBackend.register(action: .togglePopover, shortcut: store.preferences.togglePopoverShortcut) {
+            Task { @MainActor in
+                selfRef.value?.handleStatusBarClick()
+            }
         }
     }
 
@@ -328,6 +382,10 @@ final class MenuBarController: NSObject {
         if let globalClickMonitor {
             NSEvent.removeMonitor(globalClickMonitor)
             self.globalClickMonitor = nil
+        }
+        if let localClickMonitor {
+            NSEvent.removeMonitor(localClickMonitor)
+            self.localClickMonitor = nil
         }
         if let localKeyMonitor {
             NSEvent.removeMonitor(localKeyMonitor)

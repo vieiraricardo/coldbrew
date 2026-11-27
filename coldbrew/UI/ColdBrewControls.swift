@@ -115,15 +115,245 @@ struct ColdBrewGhostButtonStyle: ButtonStyle {
     }
 }
 
+struct ColdBrewMenuPicker<Option: Hashable>: View {
+    let selectedLabel: String
+    let options: [Option]
+    let optionLabel: (Option) -> String
+    let selection: Option
+    var usesMonospacedFont: Bool = false
+    let onSelect: (Option) -> Void
+
+    @State private var buttonGlobalFrame: CGRect = .zero
+
+    var body: some View {
+        Button {
+            presentMenu()
+        } label: {
+            HStack(spacing: 6) {
+                Text(selectedLabel)
+                    .font(
+                        usesMonospacedFont
+                            ? ColdBrewFont.mono(11, weight: .medium)
+                            : ColdBrewFont.sans(11, weight: .medium)
+                    )
+                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .lineLimit(1)
+                ChevronDownIcon(size: 10, color: ColdBrewTheme.textSecondary)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.white.opacity(0.07))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    }
+            }
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear {
+                            buttonGlobalFrame = geo.frame(in: .global)
+                        }
+                        .onChange(of: geo.frame(in: .global)) { _, newFrame in
+                            buttonGlobalFrame = newFrame
+                        }
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(
+            ColdBrewInteractiveButtonStyle(
+                cornerRadius: 6,
+                pressScale: 0.96,
+                hoverFillOpacity: 0.05,
+                pressFillOpacity: 0.10
+            )
+        )
+        .fixedSize()
+    }
+
+    private func presentMenu() {
+        guard let window = NSApp.currentEvent?.window ?? NSApp.keyWindow,
+              let contentView = window.contentView else {
+            return
+        }
+        let coordinator = MenuActionCoordinator<Option>(onSelect: onSelect)
+        let menu = NSMenu()
+        menu.appearance = NSAppearance(named: .darkAqua)
+
+        var selectedItem: NSMenuItem?
+        for option in options {
+            let item = NSMenuItem(
+                title: optionLabel(option),
+                action: #selector(MenuActionCoordinator<Option>.handleSelect(_:)),
+                keyEquivalent: ""
+            )
+            item.target = coordinator
+            item.representedObject = option
+            if option == selection {
+                item.state = .on
+                selectedItem = item
+            }
+            menu.addItem(item)
+        }
+
+        let targetX = buttonGlobalFrame.minX
+        let targetY = contentView.isFlipped
+            ? buttonGlobalFrame.maxY + 4
+            : contentView.bounds.height - buttonGlobalFrame.maxY - 4
+
+        withExtendedLifetime(coordinator) {
+            _ = menu.popUp(
+                positioning: selectedItem,
+                at: NSPoint(x: targetX, y: targetY),
+                in: contentView
+            )
+        }
+    }
+}
+
+@MainActor
+private final class MenuActionCoordinator<Option>: NSObject {
+    private let onSelect: (Option) -> Void
+
+    init(onSelect: @escaping (Option) -> Void) {
+        self.onSelect = onSelect
+    }
+
+    @objc func handleSelect(_ sender: NSMenuItem) {
+        guard let option = sender.representedObject as? Option else { return }
+        onSelect(option)
+    }
+}
+
+struct ColdBrewShortcutRecorderButton: View {
+    let shortcut: GlobalShortcut?
+    let onChange: (GlobalShortcut?) -> Void
+
+    @State private var isRecording = false
+    @State private var keyMonitor: Any?
+
+    var body: some View {
+        Button {
+            if isRecording {
+                stopRecording()
+            } else {
+                startRecording()
+            }
+        } label: {
+            Text(displayText)
+                .font(
+                    isRecording
+                        ? ColdBrewFont.sans(11, weight: .medium)
+                        : ColdBrewFont.sans(11, weight: .medium)
+                )
+                .tracking(isRecording ? 0 : 0.88)
+                .foregroundStyle(isRecording ? ColdBrewTheme.textPrimary : (shortcut == nil ? ColdBrewTheme.textMuted : ColdBrewTheme.textPrimary))
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.white.opacity(isRecording ? 0.13 : 0.07))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    isRecording ? ColdBrewTheme.accentCool.opacity(0.55) : Color.white.opacity(0.12),
+                                    lineWidth: 1
+                                )
+                        }
+                }
+        }
+        .buttonStyle(
+            ColdBrewInteractiveButtonStyle(
+                cornerRadius: 6,
+                pressScale: 0.96,
+                hoverFillOpacity: 0.05,
+                pressFillOpacity: 0.10
+            )
+        )
+        .onDisappear {
+            stopRecording()
+        }
+    }
+
+    private var displayText: String {
+        if isRecording {
+            return "Pressione atalho…"
+        }
+        return shortcut?.displayString ?? "Desativado"
+    }
+
+    private func startRecording() {
+        stopRecording()
+        isRecording = true
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
+            if event.keyCode == 53 { // Esc cancels
+                stopRecording()
+                return nil
+            }
+            let rawMods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if (event.keyCode == 51 || event.keyCode == 117), rawMods.isEmpty { // Delete / ForwardDelete clears
+                stopRecording()
+                onChange(nil)
+                return nil
+            }
+            if let captured = GlobalShortcut.from(event: event) {
+                stopRecording()
+                onChange(captured)
+                return nil
+            }
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        isRecording = false
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
+    }
+}
+
 struct ColdBrewToggle: View {
     enum Style {
         case regular
         case compact
+        case preferences
 
-        var width: CGFloat { self == .regular ? 36 : 32 }
-        var height: CGFloat { self == .regular ? 20 : 18 }
-        var activeKnob: CGFloat { self == .regular ? 16 : 14 }
-        var inactiveKnob: CGFloat { self == .regular ? 14 : 12 }
+        var width: CGFloat {
+            switch self {
+            case .regular: return 36
+            case .compact: return 32
+            case .preferences: return 34
+            }
+        }
+
+        var height: CGFloat {
+            switch self {
+            case .regular: return 20
+            case .compact: return 18
+            case .preferences: return 19
+            }
+        }
+
+        var activeKnob: CGFloat {
+            switch self {
+            case .regular: return 16
+            case .compact: return 14
+            case .preferences: return 15
+            }
+        }
+
+        var inactiveKnob: CGFloat {
+            switch self {
+            case .regular: return 14
+            case .compact: return 12
+            case .preferences: return 13
+            }
+        }
     }
 
     let isOn: Bool

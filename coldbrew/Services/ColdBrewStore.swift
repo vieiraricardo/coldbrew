@@ -5,26 +5,31 @@ import Observation
 @MainActor
 final class ColdBrewStore {
     nonisolated static let defaultSafetyThresholdC: Double = 92.0
-    private static let temperatureUnitDefaultsKey = "coldbrew.temperatureUnit"
 
     var telemetry: TelemetrySnapshot
+    private(set) var preferences: ColdBrewPreferences
     private(set) var activePopoverPage: PopoverPage = .overview
     private(set) var temperatureUnit: TemperatureUnit = .celsius
     private(set) var fanMode: FanMode = .automatic
     private(set) var smartProfile: SmartCurveProfile = .balanced
+    private(set) var launchAtLogin = false
+    var loginItemErrorMessage: String?
     var fansSynchronized = true
     var manualTargetRPMs: [Double] = []
     private(set) var isAuthorizing = false
     var authErrorMessage: String?
     private(set) var safetyOverrideActive = false
+    var onShortcutsChanged: (() -> Void)?
 
     let awakeManager: AwakeManager
 
     private let fanBackend: FanControlBackend
+    private let loginItemBackend: LoginItemBackend
     private let smcClient: SMCClient?
-    private let pollIntervalSeconds: TimeInterval
-    private let safetyThresholdC: Double
+    private let userDefaults: UserDefaults
     private let persistPreferences: Bool
+    private(set) var pollIntervalSeconds: TimeInterval
+    private(set) var safetyThresholdC: Double
 
     private var pollingTask: Task<Void, Never>?
     private var lastAppliedSmartRPMs: [Int: Double] = [:]
@@ -34,26 +39,48 @@ final class ColdBrewStore {
     init(
         smcClient: SMCClient? = SMCClient(),
         fanBackend: FanControlBackend = XPCPrivilegedFanController(),
+        loginItemBackend: LoginItemBackend = SMAppServiceLoginItemBackend(),
+        userDefaults: UserDefaults = .standard,
         awakeManager: AwakeManager? = nil,
         initialTelemetry: TelemetrySnapshot? = nil,
+        initialPreferences: ColdBrewPreferences? = nil,
         initialTemperatureUnit: TemperatureUnit? = nil,
-        pollIntervalSeconds: TimeInterval = 2.0,
-        safetyThresholdC: Double = ColdBrewStore.defaultSafetyThresholdC,
-        autoStartPolling: Bool = true
+        pollIntervalSeconds: TimeInterval? = nil,
+        safetyThresholdC: Double? = nil,
+        autoStartPolling: Bool = true,
+        persistPreferences: Bool? = nil
     ) {
+        let resolvedPersist = persistPreferences ?? autoStartPolling
+        var effectivePreferences = initialPreferences ?? (resolvedPersist ? ColdBrewPreferences.load(from: userDefaults) : .default)
+        if let initialTemperatureUnit {
+            effectivePreferences.temperatureUnit = initialTemperatureUnit
+        }
+        if let pollIntervalSeconds {
+            effectivePreferences.pollingIntervalSeconds = max(1, pollIntervalSeconds)
+        }
+        if let safetyThresholdC {
+            effectivePreferences.safetyThresholdC = safetyThresholdC
+        }
+
         self.smcClient = smcClient
         self.fanBackend = fanBackend
-        self.awakeManager = awakeManager ?? AwakeManager(startTimer: autoStartPolling)
-        self.pollIntervalSeconds = pollIntervalSeconds
-        self.safetyThresholdC = safetyThresholdC
-        self.persistPreferences = autoStartPolling
+        self.loginItemBackend = loginItemBackend
+        self.userDefaults = userDefaults
+        self.persistPreferences = resolvedPersist
+        self.preferences = effectivePreferences
+        self.temperatureUnit = effectivePreferences.temperatureUnit
+        self.smartProfile = effectivePreferences.defaultSmartProfile
+        self.pollIntervalSeconds = effectivePreferences.pollingIntervalSeconds
+        self.safetyThresholdC = effectivePreferences.safetyThresholdC
+        self.launchAtLogin = autoStartPolling ? loginItemBackend.isEnabled : false
 
-        if let initialTemperatureUnit {
-            self.temperatureUnit = initialTemperatureUnit
-        } else if autoStartPolling,
-                  let savedRaw = UserDefaults.standard.string(forKey: Self.temperatureUnitDefaultsKey),
-                  let savedUnit = TemperatureUnit(rawValue: savedRaw) {
-            self.temperatureUnit = savedUnit
+        if let awakeManager {
+            self.awakeManager = awakeManager
+        } else {
+            let manager = AwakeManager(startTimer: autoStartPolling)
+            manager.selectDuration(effectivePreferences.defaultAwakeDuration)
+            manager.setAllowDisplayDim(effectivePreferences.defaultAllowDisplayDim)
+            self.awakeManager = manager
         }
 
         let initial = initialTelemetry ?? smcClient?.readTelemetrySnapshot() ?? .empty
@@ -76,7 +103,12 @@ final class ColdBrewStore {
 
     var statusBarRPMText: String {
         guard !telemetry.fans.isEmpty else { return "--" }
-        return ColdBrewFormatter.rpmCompact(telemetry.averageFanRPM)
+        switch preferences.menuBarRPMFormat {
+        case .compact:
+            return ColdBrewFormatter.rpmCompact(telemetry.averageFanRPM)
+        case .full:
+            return ColdBrewFormatter.rpmGrouped(telemetry.averageFanRPM)
+        }
     }
 
     var fanSplitSubtitle: String {
@@ -102,9 +134,20 @@ final class ColdBrewStore {
         }
     }
 
+    var referenceTemperatureC: Double {
+        let gpuTemp = telemetry.allSensors.first(where: { $0.id == "gpu-cluster-avg" })?.temperatureC
+        switch preferences.referenceSensor {
+        case .cpuCoreAverage:
+            return telemetry.cpuTemperatureC
+        case .gpuClusterAverage:
+            return gpuTemp ?? telemetry.cpuTemperatureC
+        case .maxCpuGpu:
+            return max(telemetry.cpuTemperatureC, gpuTemp ?? 0)
+        }
+    }
+
     var smartControlTemperatureC: Double {
-        let gpuTemp = telemetry.allSensors.first(where: { $0.id == "gpu-cluster-avg" })?.temperatureC ?? 0
-        return max(telemetry.cpuTemperatureC, gpuTemp)
+        referenceTemperatureC
     }
 
     var smartDeltaRPM: Double {
@@ -124,7 +167,7 @@ final class ColdBrewStore {
         return max(0, proactive - baseline)
     }
 
-    // MARK: - Actions
+    // MARK: - Actions & Preferences
 
     func openSensors() {
         activePopoverPage = .sensors
@@ -136,8 +179,154 @@ final class ColdBrewStore {
 
     func setTemperatureUnit(_ unit: TemperatureUnit) {
         temperatureUnit = unit
-        if persistPreferences {
-            UserDefaults.standard.set(unit.rawValue, forKey: Self.temperatureUnitDefaultsKey)
+        preferences.temperatureUnit = unit
+        savePreferencesIfNeeded()
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        loginItemErrorMessage = nil
+        do {
+            try loginItemBackend.setEnabled(enabled)
+            launchAtLogin = enabled
+        } catch {
+            launchAtLogin = loginItemBackend.isEnabled
+            loginItemErrorMessage = "Não foi possível atualizar a inicialização no macOS: \(error.localizedDescription)"
+        }
+    }
+
+    func setLaunchFanMode(_ mode: FanMode) {
+        preferences.launchFanMode = mode
+        savePreferencesIfNeeded()
+    }
+
+    func setPollingInterval(_ seconds: TimeInterval) {
+        let clamped = max(1, seconds)
+        preferences.pollingIntervalSeconds = clamped
+        pollIntervalSeconds = clamped
+        savePreferencesIfNeeded()
+        if pollingTask != nil {
+            startPolling()
+        }
+    }
+
+    func setReferenceSensor(_ sensor: ReferenceThermalSensor) {
+        preferences.referenceSensor = sensor
+        savePreferencesIfNeeded()
+        reapplySmartCurveAsyncIfActive()
+    }
+
+    func setSafetyThresholdC(_ celsius: Double) {
+        preferences.safetyThresholdC = celsius
+        safetyThresholdC = celsius
+        savePreferencesIfNeeded()
+    }
+
+    func setToggleAwakeShortcut(_ shortcut: GlobalShortcut?) {
+        preferences.toggleAwakeShortcut = shortcut
+        savePreferencesIfNeeded()
+        onShortcutsChanged?()
+    }
+
+    func setTogglePopoverShortcut(_ shortcut: GlobalShortcut?) {
+        preferences.togglePopoverShortcut = shortcut
+        savePreferencesIfNeeded()
+        onShortcutsChanged?()
+    }
+
+    func setDefaultSmartProfile(_ profile: SmartCurveProfile) {
+        preferences.defaultSmartProfile = profile
+        smartProfile = profile
+        savePreferencesIfNeeded()
+        reapplySmartCurveAsyncIfActive()
+    }
+
+    func setSmartDeadbandRPM(_ deadband: Double) {
+        preferences.smartDeadbandRPM = max(10, deadband)
+        savePreferencesIfNeeded()
+        reapplySmartCurveAsyncIfActive()
+    }
+
+    func setSmartIdleBehavior(_ behavior: SmartIdleBehavior) {
+        preferences.smartIdleBehavior = behavior
+        savePreferencesIfNeeded()
+        reapplySmartCurveAsyncIfActive()
+    }
+
+    func setShowMenuBarTemperature(_ show: Bool) {
+        preferences.showMenuBarTemperature = show
+        savePreferencesIfNeeded()
+    }
+
+    func setShowMenuBarRPM(_ show: Bool) {
+        preferences.showMenuBarRPM = show
+        savePreferencesIfNeeded()
+    }
+
+    func setShowMenuBarAwakeDot(_ show: Bool) {
+        preferences.showMenuBarAwakeDot = show
+        savePreferencesIfNeeded()
+    }
+
+    func setMenuBarRPMFormat(_ format: MenuBarRPMFormat) {
+        preferences.menuBarRPMFormat = format
+        savePreferencesIfNeeded()
+    }
+
+    func setDefaultAwakeDuration(_ duration: AwakeDuration) {
+        preferences.defaultAwakeDuration = duration
+        if !awakeManager.isActive {
+            awakeManager.selectDuration(duration)
+        }
+        savePreferencesIfNeeded()
+    }
+
+    func setDefaultAllowDisplayDim(_ allow: Bool) {
+        preferences.defaultAllowDisplayDim = allow
+        if !awakeManager.isActive {
+            awakeManager.setAllowDisplayDim(allow)
+        }
+        savePreferencesIfNeeded()
+    }
+
+    func setActivateAwakeOnLaunch(_ activate: Bool) {
+        preferences.activateAwakeOnLaunch = activate
+        savePreferencesIfNeeded()
+    }
+
+    func resetPreferencesToDefaults() {
+        let defaults = ColdBrewPreferences.default
+        preferences = defaults
+        temperatureUnit = defaults.temperatureUnit
+        smartProfile = defaults.defaultSmartProfile
+        pollIntervalSeconds = defaults.pollingIntervalSeconds
+        safetyThresholdC = defaults.safetyThresholdC
+        loginItemErrorMessage = nil
+
+        if !awakeManager.isActive {
+            awakeManager.selectDuration(defaults.defaultAwakeDuration)
+            awakeManager.setAllowDisplayDim(defaults.defaultAllowDisplayDim)
+        }
+
+        if launchAtLogin {
+            try? loginItemBackend.setEnabled(false)
+            launchAtLogin = loginItemBackend.isEnabled
+        }
+
+        if pollingTask != nil {
+            startPolling()
+        }
+
+        savePreferencesIfNeeded()
+        onShortcutsChanged?()
+        reapplySmartCurveAsyncIfActive()
+    }
+
+    func applyStartupPreferences() async {
+        if preferences.activateAwakeOnLaunch {
+            awakeManager.setActive(true)
+        }
+        if preferences.launchFanMode != .automatic {
+            await selectFanMode(preferences.launchFanMode)
         }
     }
 
@@ -166,11 +355,11 @@ final class ColdBrewStore {
         do {
             try await fanBackend.ensureAuthorized()
             fanMode = targetMode
-            didTakeFanControl = true
             if targetMode == .smart {
                 lastAppliedSmartRPMs.removeAll()
                 await applySmartCurveIfNeeded(force: true)
             } else {
+                didTakeFanControl = true
                 syncManualTargetsIfNeeded()
                 await applyAllManualTargets()
             }
@@ -182,6 +371,8 @@ final class ColdBrewStore {
 
     func selectSmartProfile(_ profile: SmartCurveProfile) async {
         smartProfile = profile
+        preferences.defaultSmartProfile = profile
+        savePreferencesIfNeeded()
         guard fanMode == .smart else { return }
         await applySmartCurveIfNeeded(force: true)
     }
@@ -239,7 +430,7 @@ final class ColdBrewStore {
         telemetry = snapshot
         ensureManualArraySized()
 
-        if fanMode == .manual, snapshot.cpuTemperatureC >= safetyThresholdC {
+        if fanMode == .manual, referenceTemperatureC >= safetyThresholdC {
             safetyOverrideActive = true
             fanMode = .automatic
             lastAppliedSmartRPMs.removeAll()
@@ -289,6 +480,18 @@ final class ColdBrewStore {
 
     // MARK: - Private Control Loop
 
+    private func savePreferencesIfNeeded() {
+        guard persistPreferences else { return }
+        preferences.save(to: userDefaults)
+    }
+
+    private func reapplySmartCurveAsyncIfActive() {
+        guard fanMode == .smart else { return }
+        Task { @MainActor [weak self] in
+            await self?.applySmartCurveIfNeeded(force: true)
+        }
+    }
+
     private func startPolling() {
         pollingTask?.cancel()
         let interval = pollIntervalSeconds
@@ -303,6 +506,23 @@ final class ColdBrewStore {
 
     private func applySmartCurveIfNeeded(force: Bool) async {
         guard !telemetry.fans.isEmpty else { return }
+
+        if preferences.smartIdleBehavior == .macOSAutomatic,
+           smartControlTemperatureC <= smartProfile.startTemperatureC {
+            if didTakeFanControl || force {
+                do {
+                    try await fanBackend.restoreAllAutomatic()
+                    didTakeFanControl = false
+                    lastAppliedSmartRPMs.removeAll()
+                    authErrorMessage = nil
+                } catch {
+                    authErrorMessage = error.localizedDescription
+                }
+            }
+            return
+        }
+
+        didTakeFanControl = true
         for fan in telemetry.fans {
             let target = SmartFanCurve.targetRPM(
                 temperatureC: smartControlTemperatureC,
@@ -311,7 +531,11 @@ final class ColdBrewStore {
                 maxRPM: fan.maxRPM
             )
             let previous = lastAppliedSmartRPMs[fan.id]
-            guard force || SmartFanCurve.shouldApplyUpdate(currentTargetRPM: previous, proposedRPM: target) else {
+            guard force || SmartFanCurve.shouldApplyUpdate(
+                currentTargetRPM: previous,
+                proposedRPM: target,
+                deadbandRPM: preferences.smartDeadbandRPM
+            ) else {
                 continue
             }
             do {

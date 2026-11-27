@@ -343,7 +343,7 @@ struct ColdBrewPopoverView: View {
         }
         if store.safetyOverrideActive {
             let thresholdText = ColdBrewFormatter.temperatureWithUnit(
-                ColdBrewStore.defaultSafetyThresholdC,
+                store.safetyThresholdC,
                 unit: store.temperatureUnit
             )
             return "Proteção térmica: modo automático retomado acima de \(thresholdText)."
@@ -468,7 +468,7 @@ struct ColdBrewPopoverView: View {
             }
 
             SmartCurveChartView(
-                cpuTemperatureC: store.telemetry.cpuTemperatureC,
+                cpuTemperatureC: store.referenceTemperatureC,
                 profile: store.smartProfile,
                 deltaRPM: store.smartDeltaRPM,
                 unit: store.temperatureUnit

@@ -154,12 +154,14 @@ struct ChevronRightIcon: View {
 struct CoffeeCupIcon: View {
     var isActive: Bool
     var size: CGFloat = 15
+    var showSteam: Bool = true
+    var overrideColor: Color? = nil
 
     var body: some View {
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
-            let cupColor = isActive ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary
+            let cupColor = overrideColor ?? (isActive ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
             let steamColor = isActive ? ColdBrewTheme.accentBrew : ColdBrewTheme.textMuted
 
             var cup = Path()
@@ -188,15 +190,112 @@ struct CoffeeCupIcon: View {
                 style: StrokeStyle(lineWidth: 1.35 * s, lineCap: .round)
             )
 
-            var steam1 = Path()
-            steam1.move(to: CGPoint(x: 5.5, y: 2.5))
-            steam1.addCurve(to: CGPoint(x: 6.2, y: 4.5), control1: CGPoint(x: 5.5, y: 3.4), control2: CGPoint(x: 6.2, y: 3.7))
-            context.stroke(steam1.applying(scale), with: .color(steamColor), style: StrokeStyle(lineWidth: 1.25 * s, lineCap: .round))
+            if showSteam {
+                var steam1 = Path()
+                steam1.move(to: CGPoint(x: 5.5, y: 2.5))
+                steam1.addCurve(to: CGPoint(x: 6.2, y: 4.5), control1: CGPoint(x: 5.5, y: 3.4), control2: CGPoint(x: 6.2, y: 3.7))
+                context.stroke(steam1.applying(scale), with: .color(steamColor), style: StrokeStyle(lineWidth: 1.25 * s, lineCap: .round))
 
-            var steam2 = Path()
-            steam2.move(to: CGPoint(x: 8.5, y: 2.5))
-            steam2.addCurve(to: CGPoint(x: 9.2, y: 4.5), control1: CGPoint(x: 8.5, y: 3.4), control2: CGPoint(x: 9.2, y: 3.7))
-            context.stroke(steam2.applying(scale), with: .color(steamColor), style: StrokeStyle(lineWidth: 1.25 * s, lineCap: .round))
+                var steam2 = Path()
+                steam2.move(to: CGPoint(x: 8.5, y: 2.5))
+                steam2.addCurve(to: CGPoint(x: 9.2, y: 4.5), control1: CGPoint(x: 8.5, y: 3.4), control2: CGPoint(x: 9.2, y: 3.7))
+                context.stroke(steam2.applying(scale), with: .color(steamColor), style: StrokeStyle(lineWidth: 1.25 * s, lineCap: .round))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct ChevronDownIcon: View {
+    var size: CGFloat = 10
+    var color: Color = ColdBrewTheme.textSecondary
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height) / 12.0
+            let scale = CGAffineTransform(scaleX: s, y: s)
+            var p = Path()
+            p.move(to: CGPoint(x: 3.0, y: 4.5))
+            p.addLine(to: CGPoint(x: 6.0, y: 7.5))
+            p.addLine(to: CGPoint(x: 9.0, y: 4.5))
+            context.stroke(
+                p.applying(scale),
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 1.3 * s, lineCap: .round, lineJoin: .round)
+            )
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct SlidersTabIcon: View {
+    var size: CGFloat = 13
+    var color: Color = ColdBrewTheme.textPrimary
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height) / 16.0
+            let scale = CGAffineTransform(scaleX: s, y: s)
+            var lines = Path()
+            for y in [4.5, 8.0, 11.5] {
+                lines.move(to: CGPoint(x: 2.5, y: y))
+                lines.addLine(to: CGPoint(x: 13.5, y: y))
+            }
+            context.stroke(
+                lines.applying(scale),
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 1.25 * s, lineCap: .round)
+            )
+
+            for (cx, cy) in [(5.5, 4.5), (10.5, 8.0), (7.0, 11.5)] {
+                let circle = Path(ellipseIn: CGRect(x: cx - 1.4, y: cy - 1.4, width: 2.8, height: 2.8)).applying(scale)
+                context.fill(circle, with: .color(ColdBrewTheme.toggleActiveKnob))
+                context.stroke(circle, with: .color(color), style: StrokeStyle(lineWidth: 1.2 * s))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct CurveTabIcon: View {
+    var size: CGFloat = 13
+    var color: Color = ColdBrewTheme.textSecondary
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height) / 16.0
+            let scale = CGAffineTransform(scaleX: s, y: s)
+            var curve = Path()
+            curve.move(to: CGPoint(x: 2.0, y: 12.5))
+            curve.addCurve(to: CGPoint(x: 8.6, y: 7.0), control1: CGPoint(x: 5.2, y: 12.2), control2: CGPoint(x: 6.8, y: 9.2))
+            curve.addCurve(to: CGPoint(x: 14.0, y: 3.5), control1: CGPoint(x: 10.2, y: 5.0), control2: CGPoint(x: 11.8, y: 3.8))
+            context.stroke(
+                curve.applying(scale),
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 1.3 * s, lineCap: .round)
+            )
+            let dot = Path(ellipseIn: CGRect(x: 8.6 - 1.5, y: 7.0 - 1.5, width: 3.0, height: 3.0)).applying(scale)
+            context.fill(dot, with: .color(color))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct MenuBarTabIcon: View {
+    var size: CGFloat = 13
+    var color: Color = ColdBrewTheme.textSecondary
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height) / 16.0
+            let scale = CGAffineTransform(scaleX: s, y: s)
+            let frame = Path(roundedRect: CGRect(x: 2, y: 3, width: 12, height: 10), cornerRadius: 2).applying(scale)
+            context.stroke(frame, with: .color(color), style: StrokeStyle(lineWidth: 1.25 * s))
+
+            var bar = Path()
+            bar.move(to: CGPoint(x: 2, y: 6))
+            bar.addLine(to: CGPoint(x: 14, y: 6))
+            context.stroke(bar.applying(scale), with: .color(color), style: StrokeStyle(lineWidth: 1.2 * s))
         }
         .frame(width: size, height: size)
     }
