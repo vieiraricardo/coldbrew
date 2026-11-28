@@ -680,6 +680,16 @@ struct ColdBrewTests {
         #expect(ColdBrewPalette.dark.accentBrew == Color(hex: 0xD8C3A5))
     }
 
+    @Test @MainActor func appBundleIncludesCompiledAppIcon() {
+        let iconName = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String
+        #expect(iconName == "AppIcon")
+
+        let appIcon = NSImage(named: NSImage.Name("AppIcon"))
+        #expect(appIcon != nil)
+        #expect((appIcon?.size.width ?? 0) > 0)
+        #expect((appIcon?.size.height ?? 0) > 0)
+    }
+
     @Test @MainActor func preferencesViewRendersAllFourTabsCleanly() throws {
         let outputDir = ProcessInfo.processInfo.environment["COLDBREW_SNAPSHOT_DIR"]
         let awakeBackend = MockPowerAssertionBackend()
