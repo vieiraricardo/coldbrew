@@ -24,6 +24,7 @@ struct ColdBrewInteractiveButtonStyle: ButtonStyle {
         let hoverFillOpacity: Double
         let pressFillOpacity: Double
 
+        @Environment(\.colorScheme) private var colorScheme
         @State private var isHovering = false
 
         private var highlightOpacity: Double {
@@ -37,13 +38,15 @@ struct ColdBrewInteractiveButtonStyle: ButtonStyle {
         }
 
         var body: some View {
+            let palette = ColdBrewTheme.palette(for: colorScheme)
+
             configuration.label
                 .overlay {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color.white.opacity(highlightOpacity))
+                        .fill(palette.interactiveOverlayBase.opacity(highlightOpacity))
                         .allowsHitTesting(false)
                 }
-                .brightness(isHovering && !configuration.isPressed ? 0.03 : 0)
+                .brightness(isHovering && !configuration.isPressed ? palette.hoverBrightnessLift : 0)
                 .scaleEffect(configuration.isPressed ? pressScale : 1.0)
                 .opacity(configuration.isPressed ? 0.90 : 1.0)
                 .animation(.spring(response: 0.18, dampingFraction: 0.78), value: configuration.isPressed)
@@ -75,6 +78,7 @@ struct ColdBrewGhostButtonStyle: ButtonStyle {
         let horizontalPadding: CGFloat
         let verticalPadding: CGFloat
 
+        @Environment(\.colorScheme) private var colorScheme
         @State private var isHovering = false
 
         private var fillOpacity: Double {
@@ -88,22 +92,24 @@ struct ColdBrewGhostButtonStyle: ButtonStyle {
         }
 
         var body: some View {
+            let palette = ColdBrewTheme.palette(for: colorScheme)
+
             configuration.label
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
                 .background {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color.white.opacity(fillOpacity))
+                        .fill(palette.interactiveOverlayBase.opacity(fillOpacity))
                         .overlay {
                             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                 .strokeBorder(
-                                    Color.white.opacity(isHovering || configuration.isPressed ? 0.09 : 0),
+                                    palette.interactiveOverlayBase.opacity(isHovering || configuration.isPressed ? 0.09 : 0),
                                     lineWidth: 1
                                 )
                         }
                 }
                 .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .brightness(isHovering && !configuration.isPressed ? 0.08 : 0)
+                .brightness(isHovering && !configuration.isPressed ? palette.ghostHoverBrightnessLift : 0)
                 .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
                 .opacity(configuration.isPressed ? 0.88 : 1.0)
                 .animation(.spring(response: 0.18, dampingFraction: 0.78), value: configuration.isPressed)
@@ -123,9 +129,12 @@ struct ColdBrewMenuPicker<Option: Hashable>: View {
     var usesMonospacedFont: Bool = false
     let onSelect: (Option) -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var buttonGlobalFrame: CGRect = .zero
 
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+
         Button {
             presentMenu()
         } label: {
@@ -136,19 +145,20 @@ struct ColdBrewMenuPicker<Option: Hashable>: View {
                             ? ColdBrewFont.mono(11, weight: .medium)
                             : ColdBrewFont.sans(11, weight: .medium)
                     )
-                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
-                ChevronDownIcon(size: 10, color: ColdBrewTheme.textSecondary)
+                ChevronDownIcon(size: 10, color: palette.textSecondary)
             }
             .padding(.horizontal, 9)
             .frame(height: 24)
             .background {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.white.opacity(0.07))
+                    .fill(palette.controlFill)
                     .overlay {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                            .strokeBorder(palette.controlBorder, lineWidth: 1)
                     }
+                    .shadow(color: palette.chipShadowColor, radius: palette.chipShadowRadius, y: palette.chipShadowY)
             }
             .background {
                 GeometryReader { geo in
@@ -181,7 +191,7 @@ struct ColdBrewMenuPicker<Option: Hashable>: View {
         }
         let coordinator = MenuActionCoordinator<Option>(onSelect: onSelect)
         let menu = NSMenu()
-        menu.appearance = NSAppearance(named: .darkAqua)
+        menu.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
 
         var selectedItem: NSMenuItem?
         for option in options {
@@ -232,10 +242,13 @@ struct ColdBrewShortcutRecorderButton: View {
     let shortcut: GlobalShortcut?
     let onChange: (GlobalShortcut?) -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isRecording = false
     @State private var keyMonitor: Any?
 
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+
         Button {
             if isRecording {
                 stopRecording()
@@ -244,25 +257,22 @@ struct ColdBrewShortcutRecorderButton: View {
             }
         } label: {
             Text(displayText)
-                .font(
-                    isRecording
-                        ? ColdBrewFont.sans(11, weight: .medium)
-                        : ColdBrewFont.sans(11, weight: .medium)
-                )
+                .font(ColdBrewFont.sans(11, weight: .medium))
                 .tracking(isRecording ? 0 : 0.88)
-                .foregroundStyle(isRecording ? ColdBrewTheme.textPrimary : (shortcut == nil ? ColdBrewTheme.textMuted : ColdBrewTheme.textPrimary))
+                .foregroundStyle(isRecording ? palette.textPrimary : (shortcut == nil ? palette.textMuted : palette.textPrimary))
                 .padding(.horizontal, 8)
                 .frame(height: 24)
                 .background {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.white.opacity(isRecording ? 0.13 : 0.07))
+                        .fill(isRecording ? palette.controlRecordingFill : palette.controlFill)
                         .overlay {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(
-                                    isRecording ? ColdBrewTheme.accentCool.opacity(0.55) : Color.white.opacity(0.12),
+                                    isRecording ? palette.accentCool.opacity(0.55) : palette.controlBorder,
                                     lineWidth: 1
                                 )
                         }
+                        .shadow(color: palette.chipShadowColor, radius: palette.chipShadowRadius, y: palette.chipShadowY)
                 }
         }
         .buttonStyle(
@@ -360,6 +370,7 @@ struct ColdBrewToggle: View {
     var style: Style = .regular
     let action: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
     var body: some View {
@@ -370,7 +381,8 @@ struct ColdBrewToggle: View {
             ToggleButtonStyle(
                 isOn: isOn,
                 style: style,
-                isHovering: isHovering
+                isHovering: isHovering,
+                palette: ColdBrewTheme.palette(for: colorScheme)
             )
         )
         .onHover { hovering in
@@ -382,38 +394,39 @@ struct ColdBrewToggle: View {
         let isOn: Bool
         let style: Style
         let isHovering: Bool
+        let palette: ColdBrewPalette
 
         func makeBody(configuration: Configuration) -> some View {
             let baseKnob = isOn ? style.activeKnob : style.inactiveKnob
             let knobWidth = configuration.isPressed ? baseKnob + 2.5 : baseKnob
-            let inactiveTrackOpacity = (style == .regular ? 0.14 : 0.12) + (isHovering ? 0.04 : 0)
+            let baseInactiveOpacity = style == .compact ? 0.12 : 0.14
+            let inactiveTrack = isHovering
+                ? palette.toggleInactiveTrackBase.opacity(baseInactiveOpacity + palette.toggleInactiveTrackHoverDelta)
+                : (style == .compact ? palette.toggleInactiveTrackCompact : palette.toggleInactiveTrackRegular)
+            let inactiveKnob = style == .regular ? palette.toggleInactiveKnobRegular : palette.toggleInactiveKnobCompact
 
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule()
-                    .fill(
-                        isOn
-                            ? ColdBrewTheme.toggleActiveTrack
-                            : Color.white.opacity(inactiveTrackOpacity)
-                    )
+                    .fill(isOn ? palette.toggleActiveTrack : inactiveTrack)
                     .overlay {
                         if !isOn {
                             Capsule()
-                                .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                                .strokeBorder(palette.borderSubtle, lineWidth: 1)
                         }
                     }
 
                 Capsule()
-                    .fill(
-                        isOn
-                            ? ColdBrewTheme.toggleActiveKnob
-                            : ColdBrewTheme.textPrimary.opacity(style == .regular ? 0.78 : 0.72)
-                    )
+                    .fill(isOn ? palette.toggleActiveKnob : inactiveKnob)
                     .frame(width: knobWidth, height: baseKnob)
-                    .shadow(color: isOn ? Color.black.opacity(0.35) : .clear, radius: 2, y: 1)
+                    .shadow(
+                        color: isOn ? palette.toggleActiveKnobShadow : palette.toggleInactiveKnobShadow,
+                        radius: 2,
+                        y: 1
+                    )
                     .padding(isOn ? 2 : 3)
             }
             .frame(width: style.width, height: style.height)
-            .brightness(isHovering && !configuration.isPressed ? 0.04 : 0)
+            .brightness(isHovering && !configuration.isPressed ? palette.hoverBrightnessLift : 0)
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .contentShape(Capsule())
             .animation(.spring(response: 0.22, dampingFraction: 0.80), value: isOn)
@@ -429,6 +442,7 @@ struct ColdBrewSlider: View {
     let onChanged: (Double) -> Void
     let onCommit: (Double) -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isDragging = false
     @State private var isHovering = false
 
@@ -438,6 +452,8 @@ struct ColdBrewSlider: View {
     }
 
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+
         GeometryReader { geo in
             let trackWidth = max(geo.size.width, 14)
             let thumbSize: CGFloat = 14
@@ -449,24 +465,30 @@ struct ColdBrewSlider: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(ColdBrewTheme.sliderTrackFill)
+                    .fill(palette.sliderTrackFill)
                     .frame(height: 4)
 
                 Capsule()
-                    .fill(ColdBrewTheme.sliderActiveFill)
+                    .fill(palette.sliderActiveFill)
                     .frame(width: min(fillWidth, trackWidth), height: 4)
                     .animation(isDragging ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: value)
 
                 Circle()
-                    .fill(Color.white.opacity(haloOpacity))
+                    .fill(palette.sliderHaloColor.opacity(haloOpacity))
                     .frame(width: 24, height: 24)
                     .offset(x: thumbX - 5)
                     .allowsHitTesting(false)
 
                 Circle()
-                    .fill(ColdBrewTheme.textPrimary)
+                    .fill(palette.sliderThumbFill)
+                    .overlay {
+                        if palette.sliderThumbBorder != .clear {
+                            Circle()
+                                .strokeBorder(palette.sliderThumbBorder, lineWidth: 1)
+                        }
+                    }
                     .frame(width: thumbSize, height: thumbSize)
-                    .shadow(color: Color.black.opacity(0.55), radius: 3, y: 2)
+                    .shadow(color: palette.sliderThumbShadow, radius: 3, y: 2)
                     .scaleEffect(thumbScale)
                     .offset(x: thumbX)
                     .animation(isDragging ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: value)
@@ -503,19 +525,27 @@ struct ColdBrewSlider: View {
 }
 
 struct VisualEffectGlassBackground: NSViewRepresentable {
+    @Environment(\.colorScheme) private var colorScheme
+
+    nonisolated static func material(for colorScheme: ColorScheme) -> NSVisualEffectView.Material {
+        .hudWindow
+    }
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .hudWindow
-        view.blendingMode = .behindWindow
-        view.state = .active
-        view.appearance = NSAppearance(named: .darkAqua)
+        configure(view)
         return view
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = .hudWindow
-        nsView.blendingMode = .behindWindow
-        nsView.state = .active
-        nsView.appearance = NSAppearance(named: .darkAqua)
+        configure(nsView)
+    }
+
+    private func configure(_ view: NSVisualEffectView) {
+        let isDark = colorScheme == .dark
+        view.material = Self.material(for: colorScheme)
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
     }
 }

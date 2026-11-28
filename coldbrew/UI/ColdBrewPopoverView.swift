@@ -8,7 +8,12 @@ struct ColdBrewPopoverView: View {
     var onQuit: () -> Void
     var useLiveGlassBackdrop: Bool = true
 
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var controlNamespace
+
+    private var palette: ColdBrewPalette {
+        ColdBrewTheme.palette(for: colorScheme)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,20 +54,20 @@ struct ColdBrewPopoverView: View {
             if useLiveGlassBackdrop {
                 ZStack {
                     VisualEffectGlassBackground()
-                    ColdBrewTheme.surfaceGlass
+                    palette.surfaceGlass
                 }
             } else {
-                Color(red: 18 / 255, green: 22 / 255, blue: 29 / 255, opacity: 0.92)
+                palette.surfaceGlassSnapshot
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous)
-                .strokeBorder(ColdBrewTheme.borderGlass, lineWidth: 1)
+                .strokeBorder(palette.borderGlass, lineWidth: 1)
         }
         .overlay(alignment: .top) {
             RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                .strokeBorder(palette.topInnerHighlight, lineWidth: 1)
                 .mask(
                     VStack(spacing: 0) {
                         Rectangle().frame(height: 18)
@@ -71,7 +76,7 @@ struct ColdBrewPopoverView: View {
                 )
                 .allowsHitTesting(false)
         }
-        .environment(\.colorScheme, .dark)
+        .modifier(ColdBrewAppearanceModifier(appearance: store.preferences.appearance))
         .onChange(of: store.activePopoverPage) { _, _ in
             onLayoutChange?()
         }
@@ -99,10 +104,10 @@ struct ColdBrewPopoverView: View {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
+                        .fill(palette.badgeFill)
                         .overlay {
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                .strokeBorder(palette.badgeBorder, lineWidth: 1)
                         }
                     ColdBrewSwirlIcon(size: 16)
                 }
@@ -112,12 +117,12 @@ struct ColdBrewPopoverView: View {
                     Text("Cold Brew")
                         .font(ColdBrewFont.sans(15, weight: .semibold))
                         .tracking(-0.22)
-                        .foregroundStyle(ColdBrewTheme.textPrimary)
+                        .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
                     Text(store.telemetry.headerSubtitle)
                         .font(ColdBrewFont.sans(11))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
                 }
             }
@@ -144,18 +149,18 @@ struct ColdBrewPopoverView: View {
                     Text("CPU / SOC")
                         .font(ColdBrewFont.sans(10, weight: .semibold))
                         .tracking(0.7)
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
 
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
                         Text(heroTempText)
                             .font(ColdBrewFont.mono(32, weight: .medium))
                             .tracking(-1.28)
-                            .foregroundStyle(ColdBrewTheme.textPrimary)
+                            .foregroundStyle(palette.textPrimary)
                             .contentTransition(.numericText())
                             .animation(.easeOut(duration: 0.25), value: heroTempText)
                         Text(store.temperatureUnit.symbol)
                             .font(ColdBrewFont.mono(16))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
                     }
                 }
 
@@ -165,23 +170,23 @@ struct ColdBrewPopoverView: View {
                     Text("ROTAÇÃO ATIVA")
                         .font(ColdBrewFont.sans(10, weight: .semibold))
                         .tracking(0.7)
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
 
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(heroRPMText)
                             .font(ColdBrewFont.mono(22, weight: .medium))
                             .tracking(-0.66)
-                            .foregroundStyle(ColdBrewTheme.textPrimary)
+                            .foregroundStyle(palette.textPrimary)
                             .contentTransition(.numericText())
                             .animation(.easeOut(duration: 0.25), value: heroRPMText)
                         Text("RPM")
                             .font(ColdBrewFont.mono(11, weight: .medium))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
                     }
 
                     Text(store.fanSplitSubtitle)
                         .font(ColdBrewFont.mono(11))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
                         .contentTransition(.numericText())
                         .animation(.easeOut(duration: 0.25), value: store.fanSplitSubtitle)
@@ -193,14 +198,14 @@ struct ColdBrewPopoverView: View {
                     let fillWidth = geo.size.width * CGFloat(store.telemetry.thermalBarProgress)
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(ColdBrewTheme.trackFill)
+                            .fill(palette.trackFill)
                             .frame(height: 4)
                         Capsule()
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        ColdBrewTheme.textPrimary.opacity(0.42),
-                                        ColdBrewTheme.textPrimary.opacity(0.92)
+                                        palette.thermalBarGradientStart,
+                                        palette.thermalBarGradientEnd
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
@@ -215,18 +220,18 @@ struct ColdBrewPopoverView: View {
                 HStack {
                     Text(ColdBrewFormatter.temperatureWithUnit(40, unit: store.temperatureUnit))
                         .font(ColdBrewFont.mono(10))
-                        .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                        .foregroundStyle(palette.textMonoMuted)
                     Spacer()
                     Text(store.thermalScaleDescription)
                         .font(ColdBrewFont.sans(11))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
                         .contentTransition(.numericText())
                         .animation(.easeOut(duration: 0.22), value: store.thermalScaleDescription)
                     Spacer()
                     Text(ColdBrewFormatter.temperatureWithUnit(95, unit: store.temperatureUnit))
                         .font(ColdBrewFont.mono(10))
-                        .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                        .foregroundStyle(palette.textMonoMuted)
                 }
             }
         }
@@ -246,18 +251,22 @@ struct ColdBrewPopoverView: View {
                 } label: {
                     Text(mode.title)
                         .font(ColdBrewFont.sans(12, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                        .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 28)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(ColdBrewTheme.surfaceElevated)
+                                    .fill(palette.surfaceElevated)
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .strokeBorder(ColdBrewTheme.borderActiveSegment, lineWidth: 1)
+                                            .strokeBorder(palette.borderActiveSegment, lineWidth: 1)
                                     }
-                                    .shadow(color: Color.black.opacity(0.28), radius: 4, y: 2)
+                                    .shadow(
+                                        color: palette.elevatedShadowColor,
+                                        radius: palette.elevatedShadowRadius,
+                                        y: palette.elevatedShadowY
+                                    )
                                     .matchedGeometryEffect(id: "fanModePill", in: controlNamespace)
                             }
                         }
@@ -278,10 +287,10 @@ struct ColdBrewPopoverView: View {
         .padding(3)
         .background {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(ColdBrewTheme.segmentedTrackFill)
+                .fill(palette.segmentedTrackFill)
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                        .strokeBorder(palette.borderSubtle, lineWidth: 1)
                 }
         }
         .padding(.horizontal, 18)
@@ -311,11 +320,11 @@ struct ColdBrewPopoverView: View {
             if let message = inlineStatusMessage {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(ColdBrewTheme.accentBrew)
+                        .fill(palette.accentBrew)
                         .frame(width: 5, height: 5)
                     Text(message)
                         .font(ColdBrewFont.sans(11))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                 }
@@ -323,10 +332,10 @@ struct ColdBrewPopoverView: View {
                 .padding(.vertical, 7)
                 .background {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(ColdBrewTheme.wellBackground)
+                        .fill(palette.wellBackground)
                         .overlay {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                                .strokeBorder(palette.borderSubtle, lineWidth: 1)
                         }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -357,10 +366,10 @@ struct ColdBrewPopoverView: View {
                 HStack(spacing: 8) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.white.opacity(0.07))
+                            .fill(palette.controlFill)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                                    .strokeBorder(palette.controlBorder, lineWidth: 1)
                             }
                         CheckCircleIcon(size: 12)
                     }
@@ -368,42 +377,42 @@ struct ColdBrewPopoverView: View {
 
                     Text("Gerenciado pelo macOS")
                         .font(ColdBrewFont.sans(12, weight: .semibold))
-                        .foregroundStyle(ColdBrewTheme.textPrimary)
+                        .foregroundStyle(palette.textPrimary)
                 }
 
                 Spacer()
 
                 Text("SMC padrão")
                     .font(ColdBrewFont.mono(10, weight: .medium))
-                    .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                    .foregroundStyle(palette.textMonoMuted)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background {
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
+                            .fill(palette.badgeSubtleFill)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                                    .strokeBorder(palette.badgeSubtleBorder, lineWidth: 1)
                             }
                     }
             }
 
             Text("As ventoinhas seguem a curva original do sistema e mantêm rotação mínima até cargas mais pesadas.")
                 .font(ColdBrewFont.sans(12))
-                .foregroundStyle(ColdBrewTheme.textSecondary)
+                .foregroundStyle(palette.textSecondary)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(ColdBrewTheme.borderSubtle)
+                    .fill(palette.borderSubtle)
                     .frame(height: 1)
                     .padding(.bottom, 9)
 
                 HStack {
                     Text("\(ColdBrewFormatter.rpmGrouped(store.telemetry.minFanRPM)) – \(ColdBrewFormatter.rpmGrouped(store.telemetry.maxFanRPM)) RPM")
                         .font(ColdBrewFont.mono(11))
-                        .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                        .foregroundStyle(palette.textMonoMuted)
 
                     Spacer()
 
@@ -413,8 +422,8 @@ struct ColdBrewPopoverView: View {
                         HStack(spacing: 4) {
                             Text("Usar Inteligente")
                                 .font(ColdBrewFont.sans(11, weight: .medium))
-                                .foregroundStyle(ColdBrewTheme.textPrimary)
-                            ChevronRightIcon(size: 10, color: ColdBrewTheme.textPrimary)
+                                .foregroundStyle(palette.textPrimary)
+                            ChevronRightIcon(size: 10, color: palette.textPrimary)
                         }
                     }
                     .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 6, verticalPadding: 3))
@@ -433,18 +442,18 @@ struct ColdBrewPopoverView: View {
             HStack {
                 Text("Curva proativa")
                     .font(ColdBrewFont.sans(12, weight: .semibold))
-                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
 
                 Spacer()
 
                 HStack(spacing: 10) {
                     HStack(spacing: 5) {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(ColdBrewTheme.accentCurve)
+                            .fill(palette.accentCurve)
                             .frame(width: 10, height: 2)
                         Text("Cold Brew")
                             .font(ColdBrewFont.sans(11, weight: .medium))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
                     }
 
                     HStack(spacing: 5) {
@@ -454,7 +463,7 @@ struct ColdBrewPopoverView: View {
                             path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
                             context.stroke(
                                 path,
-                                with: .color(ColdBrewTheme.textMuted),
+                                with: .color(palette.curveBaseline),
                                 style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])
                             )
                         }
@@ -462,7 +471,7 @@ struct ColdBrewPopoverView: View {
 
                         Text("macOS")
                             .font(ColdBrewFont.sans(11))
-                            .foregroundStyle(ColdBrewTheme.textMuted)
+                            .foregroundStyle(palette.textMuted)
                     }
                 }
             }
@@ -483,19 +492,24 @@ struct ColdBrewPopoverView: View {
                         } label: {
                             Text(profile.title)
                                 .font(ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                                 .padding(.horizontal, 8)
                                 .frame(height: 24)
                                 .background {
                                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(isSelected ? ColdBrewTheme.surfaceElevated : ColdBrewTheme.chipInactiveFill)
+                                        .fill(isSelected ? palette.surfaceElevated : palette.chipInactiveFill)
                                         .overlay {
                                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                                 .strokeBorder(
-                                                    isSelected ? ColdBrewTheme.borderActiveControl : ColdBrewTheme.chipInactiveBorder,
+                                                    isSelected ? palette.borderActiveControl : palette.chipInactiveBorder,
                                                     lineWidth: 1
                                                 )
                                         }
+                                        .shadow(
+                                            color: isSelected ? palette.chipShadowColor : .clear,
+                                            radius: palette.chipShadowRadius,
+                                            y: palette.chipShadowY
+                                        )
                                 }
                         }
                         .buttonStyle(
@@ -514,7 +528,7 @@ struct ColdBrewPopoverView: View {
 
                 Text("Início \(ColdBrewFormatter.temperatureWithUnit(store.smartProfile.startTemperatureC, unit: store.temperatureUnit))")
                     .font(ColdBrewFont.mono(11))
-                    .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .contentTransition(.numericText())
                     .animation(.easeOut(duration: 0.20), value: store.smartProfile)
             }
@@ -534,7 +548,7 @@ struct ColdBrewPopoverView: View {
             HStack {
                 Text("Rotação manual")
                     .font(ColdBrewFont.sans(12, weight: .semibold))
-                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
 
                 Spacer()
 
@@ -549,20 +563,25 @@ struct ColdBrewPopoverView: View {
                             }
                             Text("Sincronizadas")
                                 .font(ColdBrewFont.sans(11, weight: .medium))
-                                .foregroundStyle(store.fansSynchronized ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                .foregroundStyle(store.fansSynchronized ? palette.textPrimary : palette.textSecondary)
                         }
                         .padding(.horizontal, 8)
                         .frame(height: 22)
                         .background {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(store.fansSynchronized ? Color.white.opacity(0.08) : ColdBrewTheme.chipInactiveFill)
+                                .fill(store.fansSynchronized ? palette.badgeFill : palette.chipInactiveFill)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                                         .strokeBorder(
-                                            store.fansSynchronized ? Color.white.opacity(0.14) : ColdBrewTheme.chipInactiveBorder,
+                                            store.fansSynchronized ? palette.badgeBorder : palette.chipInactiveBorder,
                                             lineWidth: 1
                                         )
                                 }
+                                .shadow(
+                                    color: store.fansSynchronized ? palette.chipShadowColor : .clear,
+                                    radius: palette.chipShadowRadius,
+                                    y: palette.chipShadowY
+                                )
                         }
                     }
                     .buttonStyle(
@@ -585,11 +604,11 @@ struct ColdBrewPopoverView: View {
                     HStack {
                         Text(fan.label)
                             .font(ColdBrewFont.sans(12, weight: .medium))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
                         Spacer()
                         Text(targetText)
                             .font(ColdBrewFont.mono(12, weight: .medium))
-                            .foregroundStyle(ColdBrewTheme.textPrimary)
+                            .foregroundStyle(palette.textPrimary)
                             .contentTransition(.numericText())
                             .animation(.easeOut(duration: 0.16), value: targetText)
                     }
@@ -616,24 +635,29 @@ struct ColdBrewPopoverView: View {
                         VStack(spacing: 1) {
                             Text(preset.title)
                                 .font(ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                             Text(ColdBrewFormatter.rpmCompact(preset.rpm))
                                 .font(ColdBrewFont.mono(10, weight: isSelected ? .medium : .regular))
-                                .foregroundStyle(isSelected ? ColdBrewTheme.textSecondary : ColdBrewTheme.textMonoMuted)
+                                .foregroundStyle(isSelected ? palette.textSecondary : palette.textMonoMuted)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                         .padding(.horizontal, 4)
                         .background {
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(isSelected ? ColdBrewTheme.surfaceElevated : ColdBrewTheme.chipInactiveFill)
+                                .fill(isSelected ? palette.surfaceElevated : palette.chipInactiveFill)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                                         .strokeBorder(
-                                            isSelected ? ColdBrewTheme.borderActiveControl : ColdBrewTheme.chipInactiveBorder,
+                                            isSelected ? palette.borderActiveControl : palette.chipInactiveBorder,
                                             lineWidth: 1
                                         )
                                 }
+                                .shadow(
+                                    color: isSelected ? palette.chipShadowColor : .clear,
+                                    radius: palette.chipShadowRadius,
+                                    y: palette.chipShadowY
+                                )
                         }
                     }
                     .buttonStyle(
@@ -662,10 +686,10 @@ struct ColdBrewPopoverView: View {
 
     private var wellCardBackground: some View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(ColdBrewTheme.wellBackground)
+            .fill(palette.wellBackground)
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                    .strokeBorder(palette.borderSubtle, lineWidth: 1)
             }
     }
 
@@ -678,10 +702,10 @@ struct ColdBrewPopoverView: View {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isActive ? Color.white.opacity(0.08) : Color.white.opacity(0.05))
+                        .fill(isActive ? palette.awakeBadgeActiveFill : palette.awakeBadgeInactiveFill)
                         .overlay {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(isActive ? Color.white.opacity(0.14) : Color.white.opacity(0.09), lineWidth: 1)
+                                .strokeBorder(isActive ? palette.awakeBadgeActiveBorder : palette.awakeBadgeInactiveBorder, lineWidth: 1)
                         }
                     CoffeeCupIcon(isActive: isActive, size: 15)
                 }
@@ -690,23 +714,23 @@ struct ColdBrewPopoverView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Manter desperto")
                         .font(ColdBrewFont.sans(13, weight: .semibold))
-                        .foregroundStyle(ColdBrewTheme.textPrimary)
+                        .foregroundStyle(palette.textPrimary)
 
                     if isActive {
                         HStack(spacing: 0) {
                             Text("Ativo · ")
                                 .font(ColdBrewFont.sans(11))
-                                .foregroundStyle(ColdBrewTheme.textSecondary)
+                                .foregroundStyle(palette.textSecondary)
                             Text(store.awakeManager.formattedRemaining)
                                 .font(ColdBrewFont.mono(11, weight: .medium))
-                                .foregroundStyle(ColdBrewTheme.textPrimary)
+                                .foregroundStyle(palette.textPrimary)
                                 .contentTransition(.numericText())
                                 .animation(.easeOut(duration: 0.20), value: store.awakeManager.formattedRemaining)
                         }
                     } else {
                         Text("Inativo · segue o repouso do macOS")
                             .font(ColdBrewFont.sans(11))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
                     }
                 }
 
@@ -733,19 +757,24 @@ struct ColdBrewPopoverView: View {
                                             ? ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium)
                                             : ColdBrewFont.mono(11, weight: isSelected ? .semibold : .medium)
                                     )
-                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 25)
                                     .background {
                                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .fill(isSelected ? ColdBrewTheme.surfaceElevated : ColdBrewTheme.chipInactiveFill)
+                                            .fill(isSelected ? palette.surfaceElevated : palette.chipInactiveFill)
                                             .overlay {
                                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                                                     .strokeBorder(
-                                                        isSelected ? ColdBrewTheme.borderActiveControl : ColdBrewTheme.chipInactiveBorder,
+                                                        isSelected ? palette.borderActiveControl : palette.chipInactiveBorder,
                                                         lineWidth: 1
                                                     )
                                             }
+                                            .shadow(
+                                                color: isSelected ? palette.chipShadowColor : .clear,
+                                                radius: palette.chipShadowRadius,
+                                                y: palette.chipShadowY
+                                            )
                                     }
                             }
                             .buttonStyle(
@@ -766,7 +795,7 @@ struct ColdBrewPopoverView: View {
 
                         Text("Permitir escurecer display")
                             .font(ColdBrewFont.sans(12))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
 
                         Spacer()
 
@@ -786,7 +815,7 @@ struct ColdBrewPopoverView: View {
         .padding(.bottom, isActive ? 14 : 16)
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(ColdBrewTheme.borderSubtle)
+                .fill(palette.borderSubtle)
                 .frame(height: 1)
         }
     }
@@ -799,7 +828,7 @@ struct ColdBrewPopoverView: View {
                 Text("SENSORES")
                     .font(ColdBrewFont.sans(11, weight: .semibold))
                     .tracking(0.44)
-                    .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
 
                 Spacer()
 
@@ -810,8 +839,8 @@ struct ColdBrewPopoverView: View {
                     HStack(spacing: 4) {
                         Text("Ver todos (\(store.telemetry.totalSensorCount))")
                             .font(ColdBrewFont.sans(11, weight: .medium))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
-                        ChevronRightIcon(size: 10, color: ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
+                        ChevronRightIcon(size: 10, color: palette.textSecondary)
                     }
                 }
                 .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 6, verticalPadding: 3))
@@ -832,7 +861,7 @@ struct ColdBrewPopoverView: View {
 
                             Text(sensor.name)
                                 .font(ColdBrewFont.sans(12))
-                                .foregroundStyle(ColdBrewTheme.textPrimary)
+                                .foregroundStyle(palette.textPrimary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
 
@@ -840,7 +869,7 @@ struct ColdBrewPopoverView: View {
 
                             Text(formattedTemp)
                                 .font(ColdBrewFont.mono(12, weight: sensor.isHighlighted ? .medium : .regular))
-                                .foregroundStyle(sensor.isHighlighted ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                .foregroundStyle(sensor.isHighlighted ? palette.textPrimary : palette.textSecondary)
                                 .frame(width: 42, alignment: .trailing)
                                 .contentTransition(.numericText())
                                 .animation(.easeOut(duration: 0.22), value: formattedTemp)
@@ -866,7 +895,7 @@ struct ColdBrewPopoverView: View {
         .padding(.bottom, 13)
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(ColdBrewTheme.borderSubtle)
+                .fill(palette.borderSubtle)
                 .frame(height: 1)
         }
     }
@@ -882,7 +911,7 @@ struct ColdBrewPopoverView: View {
                     PreferencesGearIcon(size: 13)
                     Text("Preferências…")
                         .font(ColdBrewFont.sans(11, weight: .medium))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                     keycap("⌘,")
                 }
             }
@@ -894,7 +923,7 @@ struct ColdBrewPopoverView: View {
                 HStack(spacing: 6) {
                     Text("Sair")
                         .font(ColdBrewFont.sans(11, weight: .medium))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                     keycap("⌘Q")
                 }
             }
@@ -903,10 +932,10 @@ struct ColdBrewPopoverView: View {
         .padding(.horizontal, 11)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        .background(ColdBrewTheme.footerFill)
+        .background(palette.footerFill)
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(ColdBrewTheme.borderSubtle)
+                .fill(palette.borderSubtle)
                 .frame(height: 1)
         }
     }
@@ -914,15 +943,15 @@ struct ColdBrewPopoverView: View {
     private func keycap(_ text: String) -> some View {
         Text(text)
             .font(ColdBrewFont.mono(10, weight: .medium))
-            .foregroundStyle(ColdBrewTheme.textMonoMuted)
+            .foregroundStyle(palette.textMonoMuted)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(ColdBrewTheme.keycapFill)
+                    .fill(palette.keycapFill)
                     .overlay {
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(ColdBrewTheme.keycapBorder, lineWidth: 1)
+                            .strokeBorder(palette.keycapBorder, lineWidth: 1)
                     }
             }
     }

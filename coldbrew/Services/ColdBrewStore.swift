@@ -20,6 +20,7 @@ final class ColdBrewStore {
     var authErrorMessage: String?
     private(set) var safetyOverrideActive = false
     var onShortcutsChanged: (() -> Void)?
+    var onAppearanceChanged: (() -> Void)?
 
     let awakeManager: AwakeManager
 
@@ -183,6 +184,13 @@ final class ColdBrewStore {
         savePreferencesIfNeeded()
     }
 
+    func setAppearance(_ appearance: AppAppearance) {
+        guard preferences.appearance != appearance else { return }
+        preferences.appearance = appearance
+        savePreferencesIfNeeded()
+        onAppearanceChanged?()
+    }
+
     func setLaunchAtLogin(_ enabled: Bool) {
         loginItemErrorMessage = nil
         do {
@@ -318,6 +326,7 @@ final class ColdBrewStore {
 
         savePreferencesIfNeeded()
         onShortcutsChanged?()
+        onAppearanceChanged?()
         reapplySmartCurveAsyncIfActive()
     }
 

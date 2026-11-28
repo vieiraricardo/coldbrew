@@ -2,6 +2,30 @@ import AppKit
 import Carbon.HIToolbox
 import Foundation
 
+nonisolated enum AppAppearance: String, CaseIterable, Codable, Identifiable, Sendable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return "Sistema"
+        case .light: return "Claro"
+        case .dark: return "Escuro"
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
 nonisolated enum PreferencesTab: String, CaseIterable, Identifiable, Sendable {
     case general
     case smartCurve
@@ -175,6 +199,7 @@ nonisolated struct GlobalShortcut: Codable, Equatable, Sendable {
 }
 
 nonisolated struct ColdBrewPreferences: Codable, Equatable, Sendable {
+    var appearance: AppAppearance = .system
     var launchFanMode: FanMode = .automatic
     var temperatureUnit: TemperatureUnit = .celsius
     var pollingIntervalSeconds: TimeInterval = 2.0
@@ -204,6 +229,78 @@ nonisolated struct ColdBrewPreferences: Codable, Equatable, Sendable {
 
     static let defaultsKey = "coldbrew.preferences.v1"
     static let legacyTemperatureUnitKey = "coldbrew.temperatureUnit"
+
+    private enum CodingKeys: String, CodingKey {
+        case appearance
+        case launchFanMode
+        case temperatureUnit
+        case pollingIntervalSeconds
+        case referenceSensor
+        case safetyThresholdC
+        case toggleAwakeShortcut
+        case togglePopoverShortcut
+        case defaultSmartProfile
+        case smartDeadbandRPM
+        case smartIdleBehavior
+        case showMenuBarTemperature
+        case showMenuBarRPM
+        case showMenuBarAwakeDot
+        case menuBarRPMFormat
+        case defaultAwakeDuration
+        case defaultAllowDisplayDim
+        case activateAwakeOnLaunch
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = Self.default
+        appearance = try container.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? defaults.appearance
+        launchFanMode = try container.decodeIfPresent(FanMode.self, forKey: .launchFanMode) ?? defaults.launchFanMode
+        temperatureUnit = try container.decodeIfPresent(TemperatureUnit.self, forKey: .temperatureUnit) ?? defaults.temperatureUnit
+        pollingIntervalSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .pollingIntervalSeconds) ?? defaults.pollingIntervalSeconds
+        referenceSensor = try container.decodeIfPresent(ReferenceThermalSensor.self, forKey: .referenceSensor) ?? defaults.referenceSensor
+        safetyThresholdC = try container.decodeIfPresent(Double.self, forKey: .safetyThresholdC) ?? defaults.safetyThresholdC
+        toggleAwakeShortcut = container.contains(.toggleAwakeShortcut)
+            ? try container.decodeIfPresent(GlobalShortcut.self, forKey: .toggleAwakeShortcut)
+            : defaults.toggleAwakeShortcut
+        togglePopoverShortcut = container.contains(.togglePopoverShortcut)
+            ? try container.decodeIfPresent(GlobalShortcut.self, forKey: .togglePopoverShortcut)
+            : defaults.togglePopoverShortcut
+        defaultSmartProfile = try container.decodeIfPresent(SmartCurveProfile.self, forKey: .defaultSmartProfile) ?? defaults.defaultSmartProfile
+        smartDeadbandRPM = try container.decodeIfPresent(Double.self, forKey: .smartDeadbandRPM) ?? defaults.smartDeadbandRPM
+        smartIdleBehavior = try container.decodeIfPresent(SmartIdleBehavior.self, forKey: .smartIdleBehavior) ?? defaults.smartIdleBehavior
+        showMenuBarTemperature = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarTemperature) ?? defaults.showMenuBarTemperature
+        showMenuBarRPM = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarRPM) ?? defaults.showMenuBarRPM
+        showMenuBarAwakeDot = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarAwakeDot) ?? defaults.showMenuBarAwakeDot
+        menuBarRPMFormat = try container.decodeIfPresent(MenuBarRPMFormat.self, forKey: .menuBarRPMFormat) ?? defaults.menuBarRPMFormat
+        defaultAwakeDuration = try container.decodeIfPresent(AwakeDuration.self, forKey: .defaultAwakeDuration) ?? defaults.defaultAwakeDuration
+        defaultAllowDisplayDim = try container.decodeIfPresent(Bool.self, forKey: .defaultAllowDisplayDim) ?? defaults.defaultAllowDisplayDim
+        activateAwakeOnLaunch = try container.decodeIfPresent(Bool.self, forKey: .activateAwakeOnLaunch) ?? defaults.activateAwakeOnLaunch
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(appearance, forKey: .appearance)
+        try container.encode(launchFanMode, forKey: .launchFanMode)
+        try container.encode(temperatureUnit, forKey: .temperatureUnit)
+        try container.encode(pollingIntervalSeconds, forKey: .pollingIntervalSeconds)
+        try container.encode(referenceSensor, forKey: .referenceSensor)
+        try container.encode(safetyThresholdC, forKey: .safetyThresholdC)
+        try container.encode(toggleAwakeShortcut, forKey: .toggleAwakeShortcut)
+        try container.encode(togglePopoverShortcut, forKey: .togglePopoverShortcut)
+        try container.encode(defaultSmartProfile, forKey: .defaultSmartProfile)
+        try container.encode(smartDeadbandRPM, forKey: .smartDeadbandRPM)
+        try container.encode(smartIdleBehavior, forKey: .smartIdleBehavior)
+        try container.encode(showMenuBarTemperature, forKey: .showMenuBarTemperature)
+        try container.encode(showMenuBarRPM, forKey: .showMenuBarRPM)
+        try container.encode(showMenuBarAwakeDot, forKey: .showMenuBarAwakeDot)
+        try container.encode(menuBarRPMFormat, forKey: .menuBarRPMFormat)
+        try container.encode(defaultAwakeDuration, forKey: .defaultAwakeDuration)
+        try container.encode(defaultAllowDisplayDim, forKey: .defaultAllowDisplayDim)
+        try container.encode(activateAwakeOnLaunch, forKey: .activateAwakeOnLaunch)
+    }
 
     static func load(from defaults: UserDefaults = .standard) -> ColdBrewPreferences {
         if let data = defaults.data(forKey: defaultsKey),

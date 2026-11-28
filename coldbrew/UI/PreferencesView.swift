@@ -4,6 +4,7 @@ struct ColdBrewPreferencesView: View {
     @Bindable var store: ColdBrewStore
     @State private var selectedTab: PreferencesTab
     @State private var showResetConfirmation = false
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var sidebarNamespace
     @Namespace private var unitNamespace
     @Namespace private var profileNamespace
@@ -12,6 +13,10 @@ struct ColdBrewPreferencesView: View {
 
     var useLiveGlassBackdrop: Bool = true
     var showMockWindowControls: Bool = false
+
+    private var palette: ColdBrewPalette {
+        ColdBrewTheme.palette(for: colorScheme)
+    }
 
     init(
         store: ColdBrewStore,
@@ -30,25 +35,25 @@ struct ColdBrewPreferencesView: View {
             sidebarSection
             contentPane
         }
-        .frame(width: 620, height: 587)
+        .frame(width: 620, height: 628)
         .background {
             if useLiveGlassBackdrop {
                 ZStack {
                     VisualEffectGlassBackground()
-                    ColdBrewTheme.surfaceGlass
+                    palette.surfaceGlass
                 }
             } else {
-                Color(red: 18 / 255, green: 22 / 255, blue: 29 / 255, opacity: 0.92)
+                palette.surfaceGlassSnapshot
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous)
-                .strokeBorder(ColdBrewTheme.borderGlass, lineWidth: 1)
+                .strokeBorder(palette.borderGlass, lineWidth: 1)
         }
         .overlay(alignment: .top) {
             RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                .strokeBorder(palette.preferencesTopInnerHighlight, lineWidth: 1)
                 .mask(
                     VStack(spacing: 0) {
                         Rectangle().frame(height: 18)
@@ -57,7 +62,7 @@ struct ColdBrewPreferencesView: View {
                 )
                 .allowsHitTesting(false)
         }
-        .environment(\.colorScheme, .dark)
+        .modifier(ColdBrewAppearanceModifier(appearance: store.preferences.appearance))
         .ignoresSafeArea()
     }
 
@@ -68,16 +73,16 @@ struct ColdBrewPreferencesView: View {
             if showMockWindowControls {
                 HStack(spacing: 7) {
                     Circle()
-                        .fill(Color.white.opacity(0.18))
-                        .overlay { Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1) }
+                        .fill(palette.windowControlPrimaryFill)
+                        .overlay { Circle().strokeBorder(palette.windowControlPrimaryBorder, lineWidth: 1) }
                         .frame(width: 11, height: 11)
                     Circle()
-                        .fill(Color.white.opacity(0.14))
-                        .overlay { Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                        .fill(palette.windowControlSecondaryFill)
+                        .overlay { Circle().strokeBorder(palette.windowControlSecondaryBorder, lineWidth: 1) }
                         .frame(width: 11, height: 11)
                     Circle()
-                        .fill(Color.white.opacity(0.14))
-                        .overlay { Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+                        .fill(palette.windowControlSecondaryFill)
+                        .overlay { Circle().strokeBorder(palette.windowControlSecondaryBorder, lineWidth: 1) }
                         .frame(width: 11, height: 11)
                 }
                 .padding(.horizontal, 6)
@@ -89,10 +94,10 @@ struct ColdBrewPreferencesView: View {
             HStack(spacing: 8) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
+                        .fill(palette.badgeFill)
                         .overlay {
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                .strokeBorder(palette.badgeBorder, lineWidth: 1)
                         }
                     ColdBrewSwirlIcon(size: 13)
                 }
@@ -100,7 +105,7 @@ struct ColdBrewPreferencesView: View {
 
                 Text("Cold Brew")
                     .font(ColdBrewFont.sans(13, weight: .semibold))
-                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
             }
             .padding(.horizontal, 6)
@@ -109,7 +114,7 @@ struct ColdBrewPreferencesView: View {
             VStack(spacing: 3) {
                 ForEach(PreferencesTab.allCases) { tab in
                     let isSelected = selectedTab == tab
-                    let iconColor = isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary
+                    let iconColor = isSelected ? palette.textPrimary : palette.textSecondary
                     Button {
                         withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
                             selectedTab = tab
@@ -121,7 +126,7 @@ struct ColdBrewPreferencesView: View {
 
                             Text(tab.title)
                                 .font(ColdBrewFont.sans(12, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                                 .lineLimit(1)
 
                             Spacer(minLength: 0)
@@ -131,11 +136,16 @@ struct ColdBrewPreferencesView: View {
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(ColdBrewTheme.surfaceElevated)
+                                    .fill(palette.surfaceElevated)
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                            .strokeBorder(palette.preferencesActiveSegmentBorder, lineWidth: 1)
                                     }
+                                    .shadow(
+                                        color: palette.chipShadowColor,
+                                        radius: palette.chipShadowRadius,
+                                        y: palette.chipShadowY
+                                    )
                                     .matchedGeometryEffect(id: "prefSidebarTab", in: sidebarNamespace)
                             }
                         }
@@ -159,10 +169,10 @@ struct ColdBrewPreferencesView: View {
         .padding(.horizontal, 10)
         .frame(width: 176)
         .frame(maxHeight: .infinity)
-        .background(Color(red: 9 / 255, green: 12 / 255, blue: 16 / 255, opacity: 0.38))
+        .background(useLiveGlassBackdrop ? palette.preferencesSidebarFill : palette.preferencesSidebarSnapshotFill)
         .overlay(alignment: .trailing) {
             Rectangle()
-                .fill(ColdBrewTheme.borderSubtle)
+                .fill(palette.borderSubtle)
                 .frame(width: 1)
         }
     }
@@ -189,11 +199,11 @@ struct ColdBrewPreferencesView: View {
                 Text(selectedTab.title)
                     .font(ColdBrewFont.sans(15, weight: .semibold))
                     .tracking(-0.225)
-                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
 
                 Text(selectedTab.subtitle)
                     .font(ColdBrewFont.sans(11))
-                    .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -225,6 +235,7 @@ struct ColdBrewPreferencesView: View {
         .padding(.top, 18)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.preferencesContentOverlay)
     }
 
     private var footerBar: some View {
@@ -232,12 +243,12 @@ struct ColdBrewPreferencesView: View {
             if let errorMessage = store.loginItemErrorMessage {
                 Text(errorMessage)
                     .font(ColdBrewFont.sans(11))
-                    .foregroundStyle(ColdBrewTheme.accentBrew)
+                    .foregroundStyle(palette.accentBrew)
                     .lineLimit(1)
             } else {
                 Text(showResetConfirmation ? "Padrões restaurados" : "Alterações aplicadas automaticamente")
                     .font(ColdBrewFont.sans(11))
-                    .foregroundStyle(showResetConfirmation ? ColdBrewTheme.textSecondary : ColdBrewTheme.textMonoMuted)
+                    .foregroundStyle(showResetConfirmation ? palette.textSecondary : palette.textMonoMuted)
             }
 
             Spacer()
@@ -256,16 +267,21 @@ struct ColdBrewPreferencesView: View {
             } label: {
                 Text("Restaurar padrões")
                     .font(ColdBrewFont.sans(11, weight: .medium))
-                    .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .padding(.horizontal, 11)
                     .frame(height: 26)
                     .background {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.white.opacity(0.06))
+                            .fill(palette.resetButtonFill)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.11), lineWidth: 1)
+                                    .strokeBorder(palette.resetButtonBorder, lineWidth: 1)
                             }
+                            .shadow(
+                                color: palette.chipShadowColor,
+                                radius: palette.chipShadowRadius,
+                                y: palette.chipShadowY
+                            )
                     }
             }
             .buttonStyle(
@@ -288,6 +304,17 @@ struct ColdBrewPreferencesView: View {
                 settingsRow(title: "Abrir ao iniciar o macOS", verticalPadding: 10, showsDivider: true) {
                     ColdBrewToggle(isOn: store.launchAtLogin, style: .preferences) {
                         store.setLaunchAtLogin(!store.launchAtLogin)
+                    }
+                }
+
+                settingsRow(title: "Aparência", showsDivider: true) {
+                    ColdBrewMenuPicker(
+                        selectedLabel: store.preferences.appearance.title,
+                        options: AppAppearance.allCases,
+                        optionLabel: \.title,
+                        selection: store.preferences.appearance
+                    ) { appearance in
+                        store.setAppearance(appearance)
                     }
                 }
 
@@ -376,16 +403,21 @@ struct ColdBrewPreferencesView: View {
                 } label: {
                     Text(unit.symbol)
                         .font(ColdBrewFont.mono(10, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                        .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                         .frame(width: 28, height: 20)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(ColdBrewTheme.surfaceElevated)
+                                    .fill(palette.surfaceElevated)
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                            .strokeBorder(palette.preferencesActiveSegmentBorder, lineWidth: 1)
                                     }
+                                    .shadow(
+                                        color: palette.chipShadowColor,
+                                        radius: palette.chipShadowRadius,
+                                        y: palette.chipShadowY
+                                    )
                                     .matchedGeometryEffect(id: "prefUnitPill", in: unitNamespace)
                             }
                         }
@@ -405,10 +437,10 @@ struct ColdBrewPreferencesView: View {
         .padding(2)
         .background {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(ColdBrewTheme.segmentedTrackFill)
+                .fill(palette.segmentedTrackFill)
                 .overlay {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                        .strokeBorder(palette.borderSubtle, lineWidth: 1)
                 }
         }
     }
@@ -430,13 +462,13 @@ struct ColdBrewPreferencesView: View {
                     HStack {
                         Text("Perfil padrão")
                             .font(ColdBrewFont.sans(12, weight: .medium))
-                            .foregroundStyle(ColdBrewTheme.textPrimary)
+                            .foregroundStyle(palette.textPrimary)
 
                         Spacer()
 
                         Text("Início \(ColdBrewFormatter.temperatureWithUnit(activeProfile.startTemperatureC, unit: store.temperatureUnit))")
                             .font(ColdBrewFont.mono(11))
-                            .foregroundStyle(ColdBrewTheme.textSecondary)
+                            .foregroundStyle(palette.textSecondary)
                     }
 
                     HStack(spacing: 4) {
@@ -449,17 +481,22 @@ struct ColdBrewPreferencesView: View {
                             } label: {
                                 Text(profile.title)
                                     .font(ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium))
-                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 24)
                                     .background {
                                         if isSelected {
                                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .fill(ColdBrewTheme.surfaceElevated)
+                                                .fill(palette.surfaceElevated)
                                                 .overlay {
                                                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                        .strokeBorder(ColdBrewTheme.borderActiveControl, lineWidth: 1)
+                                                        .strokeBorder(palette.borderActiveControl, lineWidth: 1)
                                                 }
+                                                .shadow(
+                                                    color: palette.chipShadowColor,
+                                                    radius: palette.chipShadowRadius,
+                                                    y: palette.chipShadowY
+                                                )
                                                 .matchedGeometryEffect(id: "prefProfilePill", in: profileNamespace)
                                         }
                                     }
@@ -479,10 +516,10 @@ struct ColdBrewPreferencesView: View {
                     .padding(3)
                     .background {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(ColdBrewTheme.segmentedTrackFill)
+                            .fill(palette.segmentedTrackFill)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                                    .strokeBorder(palette.borderSubtle, lineWidth: 1)
                             }
                     }
 
@@ -546,11 +583,16 @@ struct ColdBrewPreferencesView: View {
                         .padding(.vertical, 3)
                         .background {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(ColdBrewTheme.segmentedTrackFill)
+                                .fill(palette.menuBarPreviewFill)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                                        .strokeBorder(palette.menuBarPreviewBorder, lineWidth: 1)
                                 }
+                                .shadow(
+                                    color: palette.chipShadowColor,
+                                    radius: palette.chipShadowRadius,
+                                    y: palette.chipShadowY
+                                )
                         }
                     Spacer()
                 }
@@ -593,17 +635,22 @@ struct ColdBrewPreferencesView: View {
                             } label: {
                                 Text(format.title)
                                     .font(ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium))
-                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                                     .padding(.horizontal, 10)
                                     .frame(height: 20)
                                     .background {
                                         if isSelected {
                                             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                                .fill(ColdBrewTheme.surfaceElevated)
+                                                .fill(palette.surfaceElevated)
                                                 .overlay {
                                                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                                        .strokeBorder(palette.preferencesActiveSegmentBorder, lineWidth: 1)
                                                 }
+                                                .shadow(
+                                                    color: palette.chipShadowColor,
+                                                    radius: palette.chipShadowRadius,
+                                                    y: palette.chipShadowY
+                                                )
                                                 .matchedGeometryEffect(id: "prefFormatPill", in: formatNamespace)
                                         }
                                     }
@@ -623,10 +670,10 @@ struct ColdBrewPreferencesView: View {
                     .padding(2)
                     .background {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(ColdBrewTheme.segmentedTrackFill)
+                            .fill(palette.segmentedTrackFill)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                                    .strokeBorder(palette.borderSubtle, lineWidth: 1)
                             }
                     }
                 }
@@ -642,7 +689,7 @@ struct ColdBrewPreferencesView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Duração padrão ao ativar")
                         .font(ColdBrewFont.sans(12, weight: .medium))
-                        .foregroundStyle(ColdBrewTheme.textPrimary)
+                        .foregroundStyle(palette.textPrimary)
 
                     HStack(spacing: 4) {
                         ForEach(AwakeDuration.allCases) { duration in
@@ -658,17 +705,22 @@ struct ColdBrewPreferencesView: View {
                                             ? ColdBrewFont.sans(11, weight: isSelected ? .semibold : .medium)
                                             : ColdBrewFont.mono(11, weight: isSelected ? .semibold : .medium)
                                     )
-                                    .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                                    .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 24)
                                     .background {
                                         if isSelected {
                                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .fill(ColdBrewTheme.surfaceElevated)
+                                                .fill(palette.surfaceElevated)
                                                 .overlay {
                                                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                        .strokeBorder(ColdBrewTheme.borderActiveControl, lineWidth: 1)
+                                                        .strokeBorder(palette.borderActiveControl, lineWidth: 1)
                                                 }
+                                                .shadow(
+                                                    color: palette.chipShadowColor,
+                                                    radius: palette.chipShadowRadius,
+                                                    y: palette.chipShadowY
+                                                )
                                                 .matchedGeometryEffect(id: "prefAwakeDurationPill", in: durationNamespace)
                                         }
                                     }
@@ -688,10 +740,10 @@ struct ColdBrewPreferencesView: View {
                     .padding(3)
                     .background {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(ColdBrewTheme.segmentedTrackFill)
+                            .fill(palette.segmentedTrackFill)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                                    .strokeBorder(palette.borderSubtle, lineWidth: 1)
                             }
                     }
                 }
@@ -699,7 +751,7 @@ struct ColdBrewPreferencesView: View {
                 .padding(.vertical, 11)
                 .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill(ColdBrewTheme.borderSubtle)
+                        .fill(palette.borderSubtle)
                         .frame(height: 1)
                 }
 
@@ -724,13 +776,13 @@ struct ColdBrewPreferencesView: View {
             settingsGroup(title: "COMPORTAMENTO NO MACOS") {
                 HStack(alignment: .top, spacing: 10) {
                     Circle()
-                        .fill(ColdBrewTheme.accentBrew)
+                        .fill(palette.accentBrew)
                         .frame(width: 5, height: 5)
                         .padding(.top, 5)
 
                     Text("Asserções nativas do IOKit evitam o repouso automático com a tampa aberta e são liberadas imediatamente ao desligar o recurso ou sair do Cold Brew.")
                         .font(ColdBrewFont.sans(11))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -750,18 +802,18 @@ struct ColdBrewPreferencesView: View {
             Text(title)
                 .font(ColdBrewFont.sans(10, weight: .semibold))
                 .tracking(0.6)
-                .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                .foregroundStyle(palette.textMonoMuted)
                 .padding(.horizontal, 2)
 
             VStack(spacing: 0) {
                 content()
             }
             .frame(maxWidth: .infinity)
-            .background(Color.white.opacity(0.035))
+            .background(palette.wellBackground)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                    .strokeBorder(palette.borderSubtle, lineWidth: 1)
             }
         }
     }
@@ -777,12 +829,12 @@ struct ColdBrewPreferencesView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(ColdBrewFont.sans(12, weight: .medium))
-                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
 
                 if let subtitle {
                     Text(subtitle)
                         .font(ColdBrewFont.sans(11))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -796,7 +848,7 @@ struct ColdBrewPreferencesView: View {
         .overlay(alignment: .bottom) {
             if showsDivider {
                 Rectangle()
-                    .fill(ColdBrewTheme.borderSubtle)
+                    .fill(palette.borderSubtle)
                     .frame(height: 1)
             }
         }

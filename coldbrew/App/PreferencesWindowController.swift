@@ -25,7 +25,7 @@ private final class ColdBrewPreferencesWindow: NSWindow {
 
 @MainActor
 final class PreferencesWindowController: NSObject, NSWindowDelegate {
-    nonisolated static let windowSize = NSSize(width: 620, height: 587)
+    nonisolated static let windowSize = NSSize(width: 620, height: 628)
 
     private let store: ColdBrewStore
     private var window: ColdBrewPreferencesWindow?
@@ -79,6 +79,10 @@ final class PreferencesWindowController: NSObject, NSWindowDelegate {
         window?.close()
     }
 
+    func applyAppearance(_ appearance: AppAppearance) {
+        window?.appearance = appearance.nsAppearance
+    }
+
     func prepareWindowForTesting(in visibleFrame: NSRect) -> NSRect {
         let win = ensureWindow()
         let centeredFrame = Self.centeredWindowFrame(size: Self.windowSize, in: visibleFrame)
@@ -114,7 +118,7 @@ final class PreferencesWindowController: NSObject, NSWindowDelegate {
         win.isOpaque = false
         win.backgroundColor = .clear
         win.hasShadow = true
-        win.appearance = NSAppearance(named: .darkAqua)
+        win.appearance = store.preferences.appearance.nsAppearance
         win.isReleasedWhenClosed = false
         win.isRestorable = false
         win.standardWindowButton(.zoomButton)?.isEnabled = false

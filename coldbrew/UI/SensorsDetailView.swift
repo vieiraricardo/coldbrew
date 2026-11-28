@@ -2,9 +2,14 @@ import SwiftUI
 
 struct SensorsDetailView: View {
     @Bindable var store: ColdBrewStore
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var unitNamespace
 
     private let maxListViewportHeight: CGFloat = 536
+
+    private var palette: ColdBrewPalette {
+        ColdBrewTheme.palette(for: colorScheme)
+    }
 
     private var systemSensors: [TemperatureSensor] {
         store.telemetry.allSensors.filter { $0.category != .disk }
@@ -52,11 +57,12 @@ struct SensorsDetailView: View {
                 } label: {
                     ZStack {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.white.opacity(0.07))
+                            .fill(palette.controlFill)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                                    .strokeBorder(palette.controlBorder, lineWidth: 1)
                             }
+                            .shadow(color: palette.chipShadowColor, radius: palette.chipShadowRadius, y: palette.chipShadowY)
                         ChevronLeftIcon(size: 12)
                     }
                     .frame(width: 26, height: 26)
@@ -75,12 +81,12 @@ struct SensorsDetailView: View {
                     Text("Sensores de temperatura")
                         .font(ColdBrewFont.sans(14, weight: .semibold))
                         .tracking(-0.14)
-                        .foregroundStyle(ColdBrewTheme.textPrimary)
+                        .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
                     Text(subtitle)
                         .font(ColdBrewFont.sans(11))
-                        .foregroundStyle(ColdBrewTheme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
                 }
             }
@@ -95,16 +101,17 @@ struct SensorsDetailView: View {
                     } label: {
                         Text(unit.symbol)
                             .font(ColdBrewFont.mono(10, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
+                            .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                             .frame(width: 24, height: 20)
                             .background {
                                 if isSelected {
                                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(ColdBrewTheme.surfaceElevated)
+                                        .fill(palette.surfaceElevated)
                                         .overlay {
                                             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                                .strokeBorder(palette.preferencesActiveSegmentBorder, lineWidth: 1)
                                         }
+                                        .shadow(color: palette.chipShadowColor, radius: palette.chipShadowRadius, y: palette.chipShadowY)
                                         .matchedGeometryEffect(id: "tempUnitPill", in: unitNamespace)
                                 }
                             }
@@ -124,10 +131,10 @@ struct SensorsDetailView: View {
             .padding(2)
             .background {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(ColdBrewTheme.segmentedTrackFill)
+                    .fill(palette.segmentedTrackFill)
                     .overlay {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(ColdBrewTheme.borderSubtle, lineWidth: 1)
+                            .strokeBorder(palette.borderSubtle, lineWidth: 1)
                     }
             }
         }
@@ -136,7 +143,7 @@ struct SensorsDetailView: View {
         .padding(.bottom, 12)
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(ColdBrewTheme.borderSubtle)
+                .fill(palette.borderSubtle)
                 .frame(height: 1)
         }
     }
@@ -149,28 +156,28 @@ struct SensorsDetailView: View {
                 Text("SENSOR")
                     .font(ColdBrewFont.sans(10, weight: .semibold))
                     .tracking(0.6)
-                    .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                    .foregroundStyle(palette.textMonoMuted)
 
                 Spacer()
 
                 Text("VALOR \(store.temperatureUnit.symbol)")
                     .font(ColdBrewFont.sans(10, weight: .semibold))
                     .tracking(0.6)
-                    .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                    .foregroundStyle(palette.textMonoMuted)
             }
             .padding(.horizontal, 8)
             .padding(.top, 2)
             .padding(.bottom, 6)
             .overlay(alignment: .bottom) {
                 Rectangle()
-                    .fill(ColdBrewTheme.borderSubtle)
+                    .fill(palette.borderSubtle)
                     .frame(height: 1)
             }
 
             if store.telemetry.allSensors.isEmpty {
                 Text("Nenhum sensor térmico detectado.")
                     .font(ColdBrewFont.sans(12))
-                    .foregroundStyle(ColdBrewTheme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 88)
             } else if naturalRowsHeight > maxListViewportHeight {
@@ -206,7 +213,7 @@ struct SensorsDetailView: View {
                     Text("UNIDADES DE DISCO")
                         .font(ColdBrewFont.sans(10, weight: .semibold))
                         .tracking(0.5)
-                        .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                        .foregroundStyle(palette.textMonoMuted)
 
                     Spacer()
                 }
@@ -234,19 +241,31 @@ private struct SensorDetailRowView: View {
     let height: CGFloat
     let zebraFill: Bool
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
         let isStrong = sensor.emphasis == .strong
         let isMedium = sensor.emphasis == .medium
-        let iconColor = isStrong ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary
+        let iconColor = isStrong ? palette.textPrimary : palette.textSecondary
         let nameWeight: Font.Weight = isStrong ? .semibold : (isMedium ? .medium : .regular)
         let valueWeight: Font.Weight = isStrong ? .semibold : (isMedium ? .medium : .regular)
-        let valueColor = sensor.isHighlighted ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary
+        let valueColor = sensor.isHighlighted ? palette.textPrimary : palette.textSecondary
         let valueText = ColdBrewFormatter.temperatureWithDegree(sensor.temperatureC, unit: unit)
 
-        let baseOpacity: Double = isStrong ? 0.055 : (zebraFill ? 0.024 : 0)
-        let effectiveOpacity: Double = isHovering ? max(baseOpacity, isStrong ? 0.095 : 0.065) : baseOpacity
+        let rowFill: Color = {
+            if isHovering {
+                return isStrong ? palette.sensorStrongHoverFill : palette.sensorHoverFill
+            }
+            if isStrong {
+                return palette.sensorStrongFill
+            }
+            if zebraFill {
+                return palette.sensorZebraFill
+            }
+            return .clear
+        }()
 
         HStack(spacing: 8) {
             SensorRowIcon(category: sensor.category, size: 13, color: iconColor)
@@ -254,7 +273,7 @@ private struct SensorDetailRowView: View {
 
             Text(sensor.name)
                 .font(ColdBrewFont.sans(12, weight: nameWeight))
-                .foregroundStyle(ColdBrewTheme.textPrimary)
+                .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
@@ -270,9 +289,9 @@ private struct SensorDetailRowView: View {
         .padding(.horizontal, 8)
         .frame(height: height)
         .background {
-            if effectiveOpacity > 0 {
+            if rowFill != .clear {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.white.opacity(effectiveOpacity))
+                    .fill(rowFill)
             }
         }
         .contentShape(Rectangle())

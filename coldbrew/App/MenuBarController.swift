@@ -76,6 +76,9 @@ final class MenuBarController: NSObject {
         store.onShortcutsChanged = { [weak self] in
             self?.registerGlobalHotKeys()
         }
+        store.onAppearanceChanged = { [weak self] in
+            self?.applyAppearance()
+        }
 
         configureStatusButton()
         configurePopoverPanel()
@@ -139,6 +142,7 @@ final class MenuBarController: NSObject {
         popoverPanel.hidesOnDeactivate = false
         popoverPanel.acceptsMouseMovedEvents = true
         popoverPanel.becomesKeyOnlyIfNeeded = false
+        popoverPanel.appearance = store.preferences.appearance.nsAppearance
         popoverPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         popoverPanel.contentViewController = popoverHostingController
         popoverHostingController.view.wantsLayer = true
@@ -151,7 +155,7 @@ final class MenuBarController: NSObject {
             while !Task.isCancelled {
                 guard let self else { break }
                 let prefs = self.store.preferences
-                let signature = "\(self.store.statusBarTempText)|\(self.store.statusBarRPMText)|\(self.store.awakeManager.isActive)|\(self.store.fanMode.rawValue)|\(self.store.activePopoverPage.rawValue)|\(self.store.temperatureUnit.rawValue)|\(self.store.telemetry.fans.count)|\(self.store.telemetry.previewSensors.count)|\(self.store.telemetry.totalSensorCount)|\(self.store.authErrorMessage ?? "")|\(self.store.isAuthorizing)|\(self.store.safetyOverrideActive)|\(prefs.showMenuBarTemperature)|\(prefs.showMenuBarRPM)|\(prefs.showMenuBarAwakeDot)|\(prefs.menuBarRPMFormat.rawValue)|\(prefs.referenceSensor.rawValue)|\(prefs.safetyThresholdC)"
+                let signature = "\(self.store.statusBarTempText)|\(self.store.statusBarRPMText)|\(self.store.awakeManager.isActive)|\(self.store.fanMode.rawValue)|\(self.store.activePopoverPage.rawValue)|\(self.store.temperatureUnit.rawValue)|\(self.store.telemetry.fans.count)|\(self.store.telemetry.previewSensors.count)|\(self.store.telemetry.totalSensorCount)|\(self.store.authErrorMessage ?? "")|\(self.store.isAuthorizing)|\(self.store.safetyOverrideActive)|\(prefs.showMenuBarTemperature)|\(prefs.showMenuBarRPM)|\(prefs.showMenuBarAwakeDot)|\(prefs.menuBarRPMFormat.rawValue)|\(prefs.referenceSensor.rawValue)|\(prefs.safetyThresholdC)|\(prefs.appearance.rawValue)"
                 if signature != lastSnapshot {
                     lastSnapshot = signature
                     self.updateStatusItemLayout()
@@ -362,6 +366,13 @@ final class MenuBarController: NSObject {
     private func openPreferences() {
         closePopover(animated: true)
         preferencesWindowController.show(preferredScreen: statusItem.button?.window?.screen)
+    }
+
+    private func applyAppearance() {
+        let appearance = store.preferences.appearance
+        popoverPanel.appearance = appearance.nsAppearance
+        preferencesWindowController.applyAppearance(appearance)
+        updateStatusItemLayout()
     }
 
     private func registerGlobalHotKeys() {

@@ -6,7 +6,10 @@ struct SmartCurveChartView: View {
     let deltaRPM: Double
     var unit: TemperatureUnit = .celsius
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
         let params = SmartFanCurve.curveParameters(for: profile)
 
         VStack(spacing: 4) {
@@ -14,7 +17,8 @@ struct SmartCurveChartView: View {
                 cpuTemperatureC: cpuTemperatureC,
                 startTemperatureC: params.start,
                 smoothWeight: params.smoothWeight,
-                powerExponent: params.powerExponent
+                powerExponent: params.powerExponent,
+                palette: palette
             )
             .frame(height: 88)
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: profile)
@@ -23,21 +27,21 @@ struct SmartCurveChartView: View {
             HStack {
                 Text(ColdBrewFormatter.temperatureWithDegree(40, unit: unit))
                     .font(ColdBrewFont.mono(10))
-                    .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                    .foregroundStyle(palette.textMonoMuted)
                 Spacer()
                 Text(ColdBrewFormatter.temperatureWithDegree(55, unit: unit))
                     .font(ColdBrewFont.mono(10))
-                    .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                    .foregroundStyle(palette.textMonoMuted)
                 Spacer()
                 Text(operatingPointCaption)
                     .font(ColdBrewFont.mono(10, weight: .semibold))
-                    .foregroundStyle(ColdBrewTheme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
                     .contentTransition(.numericText())
                     .animation(.easeOut(duration: 0.22), value: operatingPointCaption)
                 Spacer()
                 Text(ColdBrewFormatter.temperatureWithDegree(95, unit: unit))
                     .font(ColdBrewFont.mono(10))
-                    .foregroundStyle(ColdBrewTheme.textMonoMuted)
+                    .foregroundStyle(palette.textMonoMuted)
             }
         }
     }
@@ -57,6 +61,7 @@ private struct SmartCurveCanvas: View, Animatable {
     var startTemperatureC: Double
     var smoothWeight: Double
     var powerExponent: Double
+    let palette: ColdBrewPalette
 
     var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
         get {
@@ -95,11 +100,11 @@ private struct SmartCurveCanvas: View, Animatable {
                 return bottomY - CGFloat(clamped) * usableHeight
             }
 
-            for (y, opacity) in [(gridTopY, 0.06), (midY, 0.06), (bottomY, 0.08)] {
+            for (y, gridColor) in [(gridTopY, palette.curveGridLine), (midY, palette.curveGridLine), (bottomY, palette.curveGridBase)] {
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
                 line.addLine(to: CGPoint(x: width, y: y))
-                context.stroke(line, with: .color(Color.white.opacity(opacity)), lineWidth: 1)
+                context.stroke(line, with: .color(gridColor), lineWidth: 1)
             }
 
             let sampleCount = 48
@@ -136,13 +141,13 @@ private struct SmartCurveCanvas: View, Animatable {
 
             context.stroke(
                 baselinePath,
-                with: .color(ColdBrewTheme.textMuted),
+                with: .color(palette.curveBaseline),
                 style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [4, 4])
             )
 
             let gradient = Gradient(stops: [
-                .init(color: ColdBrewTheme.accentCurve.opacity(0.18), location: 0),
-                .init(color: ColdBrewTheme.accentCurve.opacity(0.0), location: 1)
+                .init(color: palette.curveAreaTop, location: 0),
+                .init(color: palette.curveAreaTop.opacity(0.0), location: 1)
             ])
             context.fill(
                 areaPath,
@@ -155,7 +160,7 @@ private struct SmartCurveCanvas: View, Animatable {
 
             context.stroke(
                 proactivePath,
-                with: .color(ColdBrewTheme.accentCurve),
+                with: .color(palette.accentCurve),
                 style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
             )
 
@@ -177,20 +182,20 @@ private struct SmartCurveCanvas: View, Animatable {
                 deltaLine.addLine(to: CGPoint(x: activeX, y: activeBaseY - 2))
                 context.stroke(
                     deltaLine,
-                    with: .color(ColdBrewTheme.textPrimary.opacity(0.40)),
+                    with: .color(palette.curveDeltaLine),
                     style: StrokeStyle(lineWidth: 1.2, dash: [2, 3])
                 )
             }
 
             let baseDot = Path(ellipseIn: CGRect(x: activeX - 2.6, y: activeBaseY - 2.6, width: 5.2, height: 5.2))
-            context.fill(baseDot, with: .color(ColdBrewTheme.textMuted))
+            context.fill(baseDot, with: .color(palette.curveBaseline))
 
             let halo = Path(ellipseIn: CGRect(x: activeX - 7.5, y: activeSmartY - 7.5, width: 15, height: 15))
-            context.fill(halo, with: .color(ColdBrewTheme.textPrimary.opacity(0.18)))
+            context.fill(halo, with: .color(palette.curveActiveHalo))
 
             let activeDot = Path(ellipseIn: CGRect(x: activeX - 3.8, y: activeSmartY - 3.8, width: 7.6, height: 7.6))
-            context.fill(activeDot, with: .color(ColdBrewTheme.textPrimary))
-            context.stroke(activeDot, with: .color(ColdBrewTheme.toggleActiveKnob), lineWidth: 1.5)
+            context.fill(activeDot, with: .color(palette.curveActiveDotFill))
+            context.stroke(activeDot, with: .color(palette.curveActiveDotStroke), lineWidth: 1.5)
         }
     }
 }

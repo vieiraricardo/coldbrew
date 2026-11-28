@@ -599,11 +599,11 @@ struct ColdBrewTests {
 
         #expect(
             PreferencesWindowController.centeredWindowFrame(in: mainVisible)
-                == NSRect(x: 590, y: 304, width: 620, height: 587)
+                == NSRect(x: 590, y: 283, width: 620, height: 628)
         )
         #expect(
             PreferencesWindowController.centeredWindowFrame(in: ultrawideVisible)
-                == NSRect(x: 524, y: 1596, width: 620, height: 587)
+                == NSRect(x: 524, y: 1575, width: 620, height: 628)
         )
 
         let store = ColdBrewStore(
@@ -617,8 +617,67 @@ struct ColdBrewTests {
         let controller = PreferencesWindowController(store: store)
         let frame = controller.prepareWindowForTesting(in: mainVisible)
 
-        #expect(frame == NSRect(x: 590, y: 304, width: 620, height: 587))
+        #expect(frame == NSRect(x: 590, y: 283, width: 620, height: 628))
         #expect(controller.windowLevelForTesting == .normal)
+    }
+
+    @Test @MainActor func appearancePreferencePersistsMigratesLegacyV1JSONAndUpdatesCallback() throws {
+        let suiteName = "com.rvsoftlab.coldbrew.appearance.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Simulate legacy v1 JSON saved before the 'appearance' field existed
+        let legacyV1JSON = #"{"launchFanMode":"smart","temperatureUnit":"celsius","pollingIntervalSeconds":2,"referenceSensor":"cpuCoreAverage","safetyThresholdC":92,"defaultSmartProfile":"balanced","smartDeadbandRPM":60,"smartIdleBehavior":"minimumRPM","showMenuBarTemperature":true,"showMenuBarRPM":true,"showMenuBarAwakeDot":true,"menuBarRPMFormat":"compact","defaultAwakeDuration":"hours2","defaultAllowDisplayDim":false,"activateAwakeOnLaunch":false}"#
+        defaults.set(Data(legacyV1JSON.utf8), forKey: ColdBrewPreferences.defaultsKey)
+
+        let migrated = ColdBrewPreferences.load(from: defaults)
+        #expect(migrated.appearance == .system)
+        #expect(migrated.launchFanMode == .smart)
+
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: MockLoginItemBackend(),
+            userDefaults: defaults,
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 60, rpm: 2400),
+            autoStartPolling: false,
+            persistPreferences: true
+        )
+
+        var appearanceCallbacks = 0
+        store.onAppearanceChanged = { appearanceCallbacks += 1 }
+        store.setAppearance(.light)
+
+        #expect(store.preferences.appearance == .light)
+        #expect(appearanceCallbacks == 1)
+        #expect(ColdBrewPreferences.load(from: defaults).appearance == .light)
+
+        store.resetPreferencesToDefaults()
+        #expect(store.preferences.appearance == .system)
+        #expect(appearanceCallbacks == 2)
+    }
+
+    @Test func lightAndDarkPalettesExposeExpectedOpticalTokens() {
+        #expect(VisualEffectGlassBackground.material(for: .dark) == .hudWindow)
+        #expect(VisualEffectGlassBackground.material(for: .light) == .hudWindow)
+
+        #expect(ColdBrewPalette.light.bgBase == Color(hex: 0xDCE2EA))
+        #expect(ColdBrewPalette.light.surfaceGlass == Color(red: 248 / 255, green: 250 / 255, blue: 252 / 255, opacity: 0.50))
+        #expect(ColdBrewPalette.light.preferencesSidebarFill == Color(red: 226 / 255, green: 232 / 255, blue: 240 / 255, opacity: 0.34))
+        #expect(ColdBrewPalette.light.preferencesContentOverlay == Color(red: 250 / 255, green: 251 / 255, blue: 253 / 255, opacity: 0.14))
+        #expect(ColdBrewPalette.light.textPrimary == Color(hex: 0x11161F))
+        #expect(ColdBrewPalette.light.textSecondary == Color(hex: 0x525D6E))
+        #expect(ColdBrewPalette.light.accentCurve == Color(hex: 0x1B222C))
+        #expect(ColdBrewPalette.light.accentBrew == Color(hex: 0x9A6B3F))
+        #expect(ColdBrewPalette.light.sliderThumbFill == .white)
+
+        #expect(ColdBrewPalette.dark.bgBase == Color(hex: 0x0B0D10))
+        #expect(ColdBrewPalette.dark.surfaceGlass == Color(red: 18 / 255, green: 22 / 255, blue: 29 / 255, opacity: 0.46))
+        #expect(ColdBrewPalette.dark.preferencesSidebarFill == Color(red: 9 / 255, green: 12 / 255, blue: 16 / 255, opacity: 0.24))
+        #expect(ColdBrewPalette.dark.textPrimary == Color(hex: 0xF2F4F7))
+        #expect(ColdBrewPalette.dark.accentCurve == Color(hex: 0xE8ECF2))
+        #expect(ColdBrewPalette.dark.accentBrew == Color(hex: 0xD8C3A5))
     }
 
     @Test @MainActor func preferencesViewRendersAllFourTabsCleanly() throws {
@@ -637,6 +696,7 @@ struct ColdBrewTests {
         )
         store.setLaunchFanMode(.smart)
         store.setLaunchAtLogin(true)
+        store.setAppearance(.dark)
 
         let tabs: [(name: String, tab: PreferencesTab)] = [
             ("geral", .general),
@@ -652,23 +712,15 @@ struct ColdBrewTests {
                 useLiveGlassBackdrop: false,
                 showMockWindowControls: true
             )
+            .environment(\.colorScheme, .dark)
             .padding(24)
-            .background(ColdBrewTheme.bgBase)
+            .background(ColdBrewPalette.dark.bgBase)
 
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2.0
-            let cgImage = renderer.cgImage
-            #expect(cgImage != nil)
-
-            if let outputDir, let cgImage {
-                let url = URL(fileURLWithPath: outputDir).appendingPathComponent("preferences-\(entry.name).png")
-                let rep = NSBitmapImageRep(cgImage: cgImage)
-                let png = rep.representation(using: .png, properties: [:])
-                #expect(png != nil)
-                if let png {
-                    try png.write(to: url)
-                }
-            }
+            try Self.assertAndOptionallyWriteSnapshot(
+                view: view,
+                fileName: "preferences-\(entry.name).png",
+                outputDir: outputDir
+            )
         }
     }
 
@@ -676,48 +728,7 @@ struct ColdBrewTests {
 
     @Test @MainActor func popoverRendersAllThreeStatesCleanly() async throws {
         let outputDir = ProcessInfo.processInfo.environment["COLDBREW_SNAPSHOT_DIR"]
-        let awakeBackend = MockPowerAssertionBackend()
-
-        let autoStore = ColdBrewStore(
-            smcClient: nil,
-            fanBackend: MockFanControlBackend(),
-            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
-            initialTelemetry: Self.sampleTelemetry(tempC: 61, rpm: 1200),
-            autoStartPolling: false
-        )
-
-        let smartAwake = AwakeManager(backend: awakeBackend, startTimer: false)
-        let baseDate = Date(timeIntervalSince1970: 1_000_000)
-        smartAwake.setActive(true, now: baseDate)
-        smartAwake.tick(now: baseDate.addingTimeInterval(18 * 60)) // 1h 42m remaining
-
-        let smartStore = ColdBrewStore(
-            smcClient: nil,
-            fanBackend: MockFanControlBackend(),
-            awakeManager: smartAwake,
-            initialTelemetry: Self.sampleTelemetry(tempC: 68, rpm: 3120, rightRPM: 3090),
-            autoStartPolling: false
-        )
-        await smartStore.selectFanMode(.smart)
-
-        let manualStore = ColdBrewStore(
-            smcClient: nil,
-            fanBackend: MockFanControlBackend(),
-            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
-            initialTelemetry: Self.sampleTelemetry(tempC: 62, rpm: 4600),
-            autoStartPolling: false
-        )
-        await manualStore.selectFanMode(.manual)
-        await manualStore.applyManualPreset(ManualFanPreset.presets(minRPM: 1200, maxRPM: 6000)[2])
-
-        let sensorsStore = ColdBrewStore(
-            smcClient: nil,
-            fanBackend: MockFanControlBackend(),
-            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
-            initialTelemetry: Self.sampleFullSensorsTelemetry(),
-            autoStartPolling: false
-        )
-        sensorsStore.openSensors()
+        let (autoStore, smartStore, manualStore, sensorsStore) = await Self.makePopoverSnapshotStores(appearance: .dark)
 
         let states: [(name: String, store: ColdBrewStore)] = [
             ("automatico", autoStore),
@@ -732,22 +743,158 @@ struct ColdBrewTests {
                 onQuit: {},
                 useLiveGlassBackdrop: false
             )
+            .environment(\.colorScheme, .dark)
             .padding(24)
-            .background(ColdBrewTheme.bgBase)
+            .background(ColdBrewPalette.dark.bgBase)
 
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2.0
-            let cgImage = renderer.cgImage
-            #expect(cgImage != nil)
+            try Self.assertAndOptionallyWriteSnapshot(
+                view: view,
+                fileName: "popover-\(entry.name).png",
+                outputDir: outputDir
+            )
+        }
+    }
 
-            if let outputDir, let cgImage {
-                let url = URL(fileURLWithPath: outputDir).appendingPathComponent("popover-\(entry.name).png")
-                let rep = NSBitmapImageRep(cgImage: cgImage)
-                let png = rep.representation(using: .png, properties: [:])
-                #expect(png != nil)
-                if let png {
-                    try png.write(to: url)
-                }
+    @Test @MainActor func lightModeRendersAllPopoverStatesAndPreferencesTabsCleanly() async throws {
+        let outputDir = ProcessInfo.processInfo.environment["COLDBREW_SNAPSHOT_DIR"]
+        let (autoStore, smartStore, manualStore, sensorsStore) = await Self.makePopoverSnapshotStores(appearance: .light)
+
+        let popoverStates: [(name: String, store: ColdBrewStore)] = [
+            ("automatico", autoStore),
+            ("inteligente", smartStore),
+            ("personalizado", manualStore),
+            ("sensores", sensorsStore)
+        ]
+
+        for entry in popoverStates {
+            let view = ColdBrewPopoverView(
+                store: entry.store,
+                onQuit: {},
+                useLiveGlassBackdrop: false
+            )
+            .environment(\.colorScheme, .light)
+            .padding(24)
+            .background(ColdBrewPalette.light.bgBase)
+
+            try Self.assertAndOptionallyWriteSnapshot(
+                view: view,
+                fileName: "popover-light-\(entry.name).png",
+                outputDir: outputDir
+            )
+        }
+
+        let loginBackend = MockLoginItemBackend()
+        try loginBackend.setEnabled(true)
+        let prefStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: loginBackend,
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 68, rpm: 3120),
+            autoStartPolling: false
+        )
+        prefStore.setLaunchFanMode(.smart)
+        prefStore.setLaunchAtLogin(true)
+        prefStore.setAppearance(.light)
+
+        let tabs: [(name: String, tab: PreferencesTab)] = [
+            ("geral", .general),
+            ("curva", .smartCurve),
+            ("barra", .menuBar),
+            ("desperto", .awake)
+        ]
+
+        for entry in tabs {
+            let view = ColdBrewPreferencesView(
+                store: prefStore,
+                initialTab: entry.tab,
+                useLiveGlassBackdrop: false,
+                showMockWindowControls: true
+            )
+            .environment(\.colorScheme, .light)
+            .padding(24)
+            .background(ColdBrewPalette.light.bgBase)
+
+            try Self.assertAndOptionallyWriteSnapshot(
+                view: view,
+                fileName: "preferences-light-\(entry.name).png",
+                outputDir: outputDir
+            )
+        }
+    }
+
+    @MainActor
+    private static func makePopoverSnapshotStores(
+        appearance: AppAppearance
+    ) async -> (ColdBrewStore, ColdBrewStore, ColdBrewStore, ColdBrewStore) {
+        let awakeBackend = MockPowerAssertionBackend()
+
+        let autoStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 61, rpm: 1200),
+            autoStartPolling: false
+        )
+        autoStore.setAppearance(appearance)
+
+        let smartAwake = AwakeManager(backend: awakeBackend, startTimer: false)
+        let baseDate = Date(timeIntervalSince1970: 1_000_000)
+        smartAwake.setActive(true, now: baseDate)
+        smartAwake.tick(now: baseDate.addingTimeInterval(18 * 60))
+
+        let smartStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            awakeManager: smartAwake,
+            initialTelemetry: Self.sampleTelemetry(tempC: 68, rpm: 3120, rightRPM: 3090),
+            autoStartPolling: false
+        )
+        smartStore.setAppearance(appearance)
+        await smartStore.selectFanMode(.smart)
+
+        let manualStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 62, rpm: 4600),
+            autoStartPolling: false
+        )
+        manualStore.setAppearance(appearance)
+        await manualStore.selectFanMode(.manual)
+        await manualStore.applyManualPreset(ManualFanPreset.presets(minRPM: 1200, maxRPM: 6000)[2])
+
+        let sensorsStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleFullSensorsTelemetry(),
+            autoStartPolling: false
+        )
+        sensorsStore.setAppearance(appearance)
+        sensorsStore.openSensors()
+
+        return (autoStore, smartStore, manualStore, sensorsStore)
+    }
+
+    @MainActor
+    private static func assertAndOptionallyWriteSnapshot<Content: View>(
+        view: Content,
+        fileName: String,
+        outputDir: String?
+    ) throws {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2.0
+        let cgImage = renderer.cgImage
+        #expect(cgImage != nil)
+
+        if let outputDir, let cgImage {
+            let url = URL(fileURLWithPath: outputDir).appendingPathComponent(fileName)
+            let rep = NSBitmapImageRep(cgImage: cgImage)
+            let png = rep.representation(using: .png, properties: [:])
+            #expect(png != nil)
+            if let png {
+                try png.write(to: url)
             }
         }
     }

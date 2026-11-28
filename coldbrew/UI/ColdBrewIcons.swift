@@ -3,17 +3,24 @@ import SwiftUI
 struct ColdBrewSwirlIcon: View {
     var size: CGFloat = 16
     var uniformBlades: Bool = false
-    var primaryColor: Color = ColdBrewTheme.textPrimary
-    var bladeColor: Color = ColdBrewTheme.accentCool
-    var secondaryBladeColor: Color = Color(hex: 0xB8C0CC)
+    var primaryColor: Color? = nil
+    var bladeColor: Color? = nil
+    var secondaryBladeColor: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+        let resolvedPrimary = primaryColor ?? palette.swirlPrimary
+        let resolvedBlade = bladeColor ?? palette.swirlBlade
+        let resolvedSecondaryBlade = secondaryBladeColor ?? palette.swirlSecondaryBlade
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
 
             let dotRect = CGRect(x: 8 - 1.8, y: 8 - 1.8, width: 3.6, height: 3.6).applying(scale)
-            context.fill(Path(ellipseIn: dotRect), with: .color(primaryColor))
+            context.fill(Path(ellipseIn: dotRect), with: .color(resolvedPrimary))
 
             let strokeWidth = (uniformBlades ? 1.35 : 1.4) * s
             let style = StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round)
@@ -28,7 +35,7 @@ struct ColdBrewSwirlIcon: View {
                 blade1.addCurve(to: CGPoint(x: 10.5, y: 5), control1: CGPoint(x: 9.8, y: 2), control2: CGPoint(x: 11.0, y: 3.3))
                 blade1.addCurve(to: CGPoint(x: 8.4, y: 6.7), control1: CGPoint(x: 10.1, y: 6.1), control2: CGPoint(x: 9.1, y: 6.5))
             }
-            context.stroke(blade1.applying(scale), with: .color(bladeColor), style: style)
+            context.stroke(blade1.applying(scale), with: .color(resolvedBlade), style: style)
 
             var blade2 = Path()
             if uniformBlades {
@@ -42,7 +49,7 @@ struct ColdBrewSwirlIcon: View {
             }
             context.stroke(
                 blade2.applying(scale),
-                with: .color(uniformBlades ? bladeColor : secondaryBladeColor),
+                with: .color(uniformBlades ? resolvedBlade : resolvedSecondaryBlade),
                 style: style
             )
 
@@ -56,7 +63,7 @@ struct ColdBrewSwirlIcon: View {
                 blade3.addCurve(to: CGPoint(x: 4.1, y: 7.3), control1: CGPoint(x: 1.9, y: 9.4), control2: CGPoint(x: 2.5, y: 7.8))
                 blade3.addCurve(to: CGPoint(x: 6.5, y: 8.1), control1: CGPoint(x: 5.1, y: 7.0), control2: CGPoint(x: 6.0, y: 7.7))
             }
-            context.stroke(blade3.applying(scale), with: .color(bladeColor), style: style)
+            context.stroke(blade3.applying(scale), with: .color(resolvedBlade), style: style)
         }
         .frame(width: size, height: size)
     }
@@ -64,22 +71,26 @@ struct ColdBrewSwirlIcon: View {
 
 struct CheckCircleIcon: View {
     var size: CGFloat = 12
-    var color: Color = ColdBrewTheme.accentCool
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).accentCool
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
             let style = StrokeStyle(lineWidth: 1.3 * s, lineCap: .round, lineJoin: .round)
 
             let circle = Path(ellipseIn: CGRect(x: 2.5, y: 2.5, width: 11, height: 11)).applying(scale)
-            context.stroke(circle, with: .color(color), style: style)
+            context.stroke(circle, with: .color(resolvedColor), style: style)
 
             var check = Path()
             check.move(to: CGPoint(x: 5.5, y: 8.2))
             check.addLine(to: CGPoint(x: 7.2, y: 9.9))
             check.addLine(to: CGPoint(x: 10.8, y: 6.2))
-            context.stroke(check.applying(scale), with: .color(color), style: style)
+            context.stroke(check.applying(scale), with: .color(resolvedColor), style: style)
         }
         .frame(width: size, height: size)
     }
@@ -87,9 +98,13 @@ struct CheckCircleIcon: View {
 
 struct CheckmarkIcon: View {
     var size: CGFloat = 10
-    var color: Color = ColdBrewTheme.textPrimary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textPrimary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 12.0
             let scale = CGAffineTransform(scaleX: s, y: s)
@@ -99,7 +114,7 @@ struct CheckmarkIcon: View {
             p.addLine(to: CGPoint(x: 9.8, y: 3.4))
             context.stroke(
                 p.applying(scale),
-                with: .color(color),
+                with: .color(resolvedColor),
                 style: StrokeStyle(lineWidth: 1.5 * s, lineCap: .round, lineJoin: .round)
             )
         }
@@ -109,9 +124,13 @@ struct CheckmarkIcon: View {
 
 struct ChevronLeftIcon: View {
     var size: CGFloat = 12
-    var color: Color = ColdBrewTheme.textPrimary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textPrimary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 12.0
             let scale = CGAffineTransform(scaleX: s, y: s)
@@ -121,7 +140,7 @@ struct ChevronLeftIcon: View {
             p.addLine(to: CGPoint(x: 7.5, y: 9.5))
             context.stroke(
                 p.applying(scale),
-                with: .color(color),
+                with: .color(resolvedColor),
                 style: StrokeStyle(lineWidth: 1.4 * s, lineCap: .round, lineJoin: .round)
             )
         }
@@ -131,9 +150,13 @@ struct ChevronLeftIcon: View {
 
 struct ChevronRightIcon: View {
     var size: CGFloat = 10
-    var color: Color = ColdBrewTheme.textSecondary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textSecondary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 12.0
             let scale = CGAffineTransform(scaleX: s, y: s)
@@ -143,7 +166,7 @@ struct ChevronRightIcon: View {
             p.addLine(to: CGPoint(x: 4.5, y: 9.5))
             context.stroke(
                 p.applying(scale),
-                with: .color(color),
+                with: .color(resolvedColor),
                 style: StrokeStyle(lineWidth: 1.35 * s, lineCap: .round, lineJoin: .round)
             )
         }
@@ -157,12 +180,16 @@ struct CoffeeCupIcon: View {
     var showSteam: Bool = true
     var overrideColor: Color? = nil
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+        let cupColor = overrideColor ?? (isActive ? palette.textPrimary : palette.textSecondary)
+        let steamColor = isActive ? palette.accentBrew : palette.textMuted
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
-            let cupColor = overrideColor ?? (isActive ? ColdBrewTheme.textPrimary : ColdBrewTheme.textSecondary)
-            let steamColor = isActive ? ColdBrewTheme.accentBrew : ColdBrewTheme.textMuted
 
             var cup = Path()
             cup.move(to: CGPoint(x: 3, y: 6.5))
@@ -208,9 +235,13 @@ struct CoffeeCupIcon: View {
 
 struct ChevronDownIcon: View {
     var size: CGFloat = 10
-    var color: Color = ColdBrewTheme.textSecondary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textSecondary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 12.0
             let scale = CGAffineTransform(scaleX: s, y: s)
@@ -220,7 +251,7 @@ struct ChevronDownIcon: View {
             p.addLine(to: CGPoint(x: 9.0, y: 4.5))
             context.stroke(
                 p.applying(scale),
-                with: .color(color),
+                with: .color(resolvedColor),
                 style: StrokeStyle(lineWidth: 1.3 * s, lineCap: .round, lineJoin: .round)
             )
         }
@@ -230,9 +261,14 @@ struct ChevronDownIcon: View {
 
 struct SlidersTabIcon: View {
     var size: CGFloat = 13
-    var color: Color = ColdBrewTheme.textPrimary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+        let resolvedColor = color ?? palette.textPrimary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
@@ -243,14 +279,14 @@ struct SlidersTabIcon: View {
             }
             context.stroke(
                 lines.applying(scale),
-                with: .color(color),
+                with: .color(resolvedColor),
                 style: StrokeStyle(lineWidth: 1.25 * s, lineCap: .round)
             )
 
             for (cx, cy) in [(5.5, 4.5), (10.5, 8.0), (7.0, 11.5)] {
                 let circle = Path(ellipseIn: CGRect(x: cx - 1.4, y: cy - 1.4, width: 2.8, height: 2.8)).applying(scale)
-                context.fill(circle, with: .color(ColdBrewTheme.toggleActiveKnob))
-                context.stroke(circle, with: .color(color), style: StrokeStyle(lineWidth: 1.2 * s))
+                context.fill(circle, with: .color(palette.slidersKnobCenter))
+                context.stroke(circle, with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.2 * s))
             }
         }
         .frame(width: size, height: size)
@@ -259,9 +295,13 @@ struct SlidersTabIcon: View {
 
 struct CurveTabIcon: View {
     var size: CGFloat = 13
-    var color: Color = ColdBrewTheme.textSecondary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textSecondary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
@@ -271,11 +311,11 @@ struct CurveTabIcon: View {
             curve.addCurve(to: CGPoint(x: 14.0, y: 3.5), control1: CGPoint(x: 10.2, y: 5.0), control2: CGPoint(x: 11.8, y: 3.8))
             context.stroke(
                 curve.applying(scale),
-                with: .color(color),
+                with: .color(resolvedColor),
                 style: StrokeStyle(lineWidth: 1.3 * s, lineCap: .round)
             )
             let dot = Path(ellipseIn: CGRect(x: 8.6 - 1.5, y: 7.0 - 1.5, width: 3.0, height: 3.0)).applying(scale)
-            context.fill(dot, with: .color(color))
+            context.fill(dot, with: .color(resolvedColor))
         }
         .frame(width: size, height: size)
     }
@@ -283,19 +323,23 @@ struct CurveTabIcon: View {
 
 struct MenuBarTabIcon: View {
     var size: CGFloat = 13
-    var color: Color = ColdBrewTheme.textSecondary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textSecondary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
             let frame = Path(roundedRect: CGRect(x: 2, y: 3, width: 12, height: 10), cornerRadius: 2).applying(scale)
-            context.stroke(frame, with: .color(color), style: StrokeStyle(lineWidth: 1.25 * s))
+            context.stroke(frame, with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.25 * s))
 
             var bar = Path()
             bar.move(to: CGPoint(x: 2, y: 6))
             bar.addLine(to: CGPoint(x: 14, y: 6))
-            context.stroke(bar.applying(scale), with: .color(color), style: StrokeStyle(lineWidth: 1.2 * s))
+            context.stroke(bar.applying(scale), with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.2 * s))
         }
         .frame(width: size, height: size)
     }
@@ -303,21 +347,25 @@ struct MenuBarTabIcon: View {
 
 struct DisplayIcon: View {
     var size: CGFloat = 14
-    var color: Color = ColdBrewTheme.textSecondary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textSecondary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
             let style = StrokeStyle(lineWidth: 1.3 * s, lineCap: .round, lineJoin: .round)
 
             let screen = Path(roundedRect: CGRect(x: 2, y: 3, width: 12, height: 8.5), cornerRadius: 1.6).applying(scale)
-            context.stroke(screen, with: .color(color), style: style)
+            context.stroke(screen, with: .color(resolvedColor), style: style)
 
             var stand = Path()
             stand.move(to: CGPoint(x: 5.5, y: 13.5))
             stand.addLine(to: CGPoint(x: 10.5, y: 13.5))
-            context.stroke(stand.applying(scale), with: .color(color), style: style)
+            context.stroke(stand.applying(scale), with: .color(resolvedColor), style: style)
         }
         .frame(width: size, height: size)
     }
@@ -326,9 +374,13 @@ struct DisplayIcon: View {
 struct SensorRowIcon: View {
     let category: SensorCategory
     var size: CGFloat = 13
-    var color: Color = ColdBrewTheme.textSecondary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textSecondary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
@@ -336,7 +388,7 @@ struct SensorRowIcon: View {
             switch category {
             case .cpu:
                 let die = Path(roundedRect: CGRect(x: 4, y: 4, width: 8, height: 8), cornerRadius: 1.4).applying(scale)
-                context.stroke(die, with: .color(color), style: StrokeStyle(lineWidth: 1.25 * s))
+                context.stroke(die, with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.25 * s))
 
                 var pins = Path()
                 for offset in [6.2, 9.8] {
@@ -349,17 +401,17 @@ struct SensorRowIcon: View {
                     pins.move(to: CGPoint(x: 12, y: offset))
                     pins.addLine(to: CGPoint(x: 14, y: offset))
                 }
-                context.stroke(pins.applying(scale), with: .color(color), style: StrokeStyle(lineWidth: 1.2 * s, lineCap: .round))
+                context.stroke(pins.applying(scale), with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.2 * s, lineCap: .round))
 
             case .gpu:
                 let card = Path(roundedRect: CGRect(x: 2.5, y: 4.5, width: 11, height: 7), cornerRadius: 1.4).applying(scale)
-                context.stroke(card, with: .color(color), style: StrokeStyle(lineWidth: 1.25 * s))
+                context.stroke(card, with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.25 * s))
 
                 let fan = Path(ellipseIn: CGRect(x: 6.2 - 1.5, y: 8 - 1.5, width: 3.0, height: 3.0)).applying(scale)
-                context.stroke(fan, with: .color(color), style: StrokeStyle(lineWidth: 1.15 * s))
+                context.stroke(fan, with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.15 * s))
 
                 let dot = Path(ellipseIn: CGRect(x: 10.4 - 1.1, y: 8 - 1.1, width: 2.2, height: 2.2)).applying(scale)
-                context.fill(dot, with: .color(color))
+                context.fill(dot, with: .color(resolvedColor))
 
             case .power:
                 var bolt = Path()
@@ -372,21 +424,21 @@ struct SensorRowIcon: View {
                 bolt.closeSubpath()
                 context.stroke(
                     bolt.applying(scale),
-                    with: .color(color),
+                    with: .color(resolvedColor),
                     style: StrokeStyle(lineWidth: 1.25 * s, lineCap: .round, lineJoin: .round)
                 )
 
             case .disk:
                 let ssd = Path(roundedRect: CGRect(x: 2.5, y: 4, width: 11, height: 8), cornerRadius: 1.4).applying(scale)
-                context.stroke(ssd, with: .color(color), style: StrokeStyle(lineWidth: 1.25 * s))
+                context.stroke(ssd, with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.25 * s))
 
                 var label = Path()
                 label.move(to: CGPoint(x: 5, y: 9.5))
                 label.addLine(to: CGPoint(x: 8.5, y: 9.5))
-                context.stroke(label.applying(scale), with: .color(color), style: StrokeStyle(lineWidth: 1.2 * s, lineCap: .round))
+                context.stroke(label.applying(scale), with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.2 * s, lineCap: .round))
 
                 let led = Path(ellipseIn: CGRect(x: 11 - 0.8, y: 9.5 - 0.8, width: 1.6, height: 1.6)).applying(scale)
-                context.fill(led, with: .color(color))
+                context.fill(led, with: .color(resolvedColor))
 
             case .wireless:
                 let sx = canvasSize.width / 16.0
@@ -398,15 +450,15 @@ struct SensorRowIcon: View {
                 var outerArc = Path()
                 outerArc.move(to: CGPoint(x: 1.8, y: 4.4))
                 outerArc.addCurve(to: CGPoint(x: 14.2, y: 4.4), control1: CGPoint(x: 5.2, y: 1.2), control2: CGPoint(x: 10.8, y: 1.2))
-                context.stroke(outerArc.applying(transform), with: .color(color), style: wifiStyle)
+                context.stroke(outerArc.applying(transform), with: .color(resolvedColor), style: wifiStyle)
 
                 var innerArc = Path()
                 innerArc.move(to: CGPoint(x: 4.4, y: 7.1))
                 innerArc.addCurve(to: CGPoint(x: 11.6, y: 7.1), control1: CGPoint(x: 6.4, y: 5.3), control2: CGPoint(x: 9.6, y: 5.3))
-                context.stroke(innerArc.applying(transform), with: .color(color), style: wifiStyle)
+                context.stroke(innerArc.applying(transform), with: .color(resolvedColor), style: wifiStyle)
 
                 let dot = Path(ellipseIn: CGRect(x: 8 - 1.1, y: 9.8 - 1.1, width: 2.2, height: 2.2)).applying(transform)
-                context.fill(dot, with: .color(color))
+                context.fill(dot, with: .color(resolvedColor))
 
             case .airflow, .battery, .trackpad, .other:
                 break
@@ -418,9 +470,13 @@ struct SensorRowIcon: View {
 
 struct PreferencesGearIcon: View {
     var size: CGFloat = 13
-    var color: Color = ColdBrewTheme.textSecondary
+    var color: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let resolvedColor = color ?? ColdBrewTheme.palette(for: colorScheme).textSecondary
+
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let translateAndScale = CGAffineTransform(translationX: 0, y: -1.6).concatenating(CGAffineTransform(scaleX: s, y: s))
@@ -463,12 +519,12 @@ struct PreferencesGearIcon: View {
 
             context.stroke(
                 gear.applying(translateAndScale),
-                with: .color(color),
+                with: .color(resolvedColor),
                 style: StrokeStyle(lineWidth: 1.25 * s, lineJoin: .round)
             )
 
             let inner = Path(ellipseIn: CGRect(x: 6, y: 6, width: 4, height: 4)).applying(scale)
-            context.stroke(inner, with: .color(color), style: StrokeStyle(lineWidth: 1.25 * s))
+            context.stroke(inner, with: .color(resolvedColor), style: StrokeStyle(lineWidth: 1.25 * s))
         }
         .frame(width: size, height: size)
     }
