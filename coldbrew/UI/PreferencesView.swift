@@ -35,7 +35,10 @@ struct ColdBrewPreferencesView: View {
             sidebarSection
             contentPane
         }
-        .frame(width: 620, height: 628)
+        .frame(
+            width: PreferencesWindowController.windowSize.width,
+            height: PreferencesWindowController.windowSize.height
+        )
         .background {
             if useLiveGlassBackdrop {
                 ZStack {
@@ -194,7 +197,7 @@ struct ColdBrewPreferencesView: View {
     // MARK: - Content Pane
 
     private var contentPane: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(selectedTab.title)
                     .font(ColdBrewFont.sans(15, weight: .semibold))
@@ -207,93 +210,47 @@ struct ColdBrewPreferencesView: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(palette.borderSubtle)
+                    .frame(height: 1)
+            }
 
             ZStack(alignment: .top) {
-                switch selectedTab {
-                case .general:
-                    generalTabContent
-                        .transition(.opacity.combined(with: .offset(y: 4)))
-                case .smartCurve:
-                    smartCurveTabContent
-                        .transition(.opacity.combined(with: .offset(y: 4)))
-                case .menuBar:
-                    menuBarTabContent
-                        .transition(.opacity.combined(with: .offset(y: 4)))
-                case .awake:
-                    awakeTabContent
-                        .transition(.opacity.combined(with: .offset(y: 4)))
+                ScrollView(.vertical, showsIndicators: true) {
+                    activeTabContent
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 14)
+                        .padding(.bottom, 18)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .id(selectedTab)
+                .transition(.opacity.combined(with: .offset(y: 4)))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipped()
             .animation(.spring(response: 0.25, dampingFraction: 0.88), value: selectedTab)
-
-            Spacer(minLength: 0)
-
-            footerBar
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.preferencesContentOverlay)
     }
 
-    private var footerBar: some View {
-        HStack {
-            if let errorMessage = store.loginItemErrorMessage {
-                Text(errorMessage)
-                    .font(ColdBrewFont.sans(11))
-                    .foregroundStyle(palette.accentBrew)
-                    .lineLimit(1)
-            } else {
-                Text(showResetConfirmation ? "Padrões restaurados" : "Alterações aplicadas automaticamente")
-                    .font(ColdBrewFont.sans(11))
-                    .foregroundStyle(showResetConfirmation ? palette.textSecondary : palette.textMonoMuted)
-            }
-
-            Spacer()
-
-            Button {
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
-                    store.resetPreferencesToDefaults()
-                    showResetConfirmation = true
-                }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2))
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        showResetConfirmation = false
-                    }
-                }
-            } label: {
-                Text("Restaurar padrões")
-                    .font(ColdBrewFont.sans(11, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                    .padding(.horizontal, 11)
-                    .frame(height: 26)
-                    .background {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(palette.resetButtonFill)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .strokeBorder(palette.resetButtonBorder, lineWidth: 1)
-                            }
-                            .shadow(
-                                color: palette.chipShadowColor,
-                                radius: palette.chipShadowRadius,
-                                y: palette.chipShadowY
-                            )
-                    }
-            }
-            .buttonStyle(
-                ColdBrewInteractiveButtonStyle(
-                    cornerRadius: 7,
-                    pressScale: 0.96,
-                    hoverFillOpacity: 0.05,
-                    pressFillOpacity: 0.11
-                )
-            )
+    @ViewBuilder
+    private var activeTabContent: some View {
+        switch selectedTab {
+        case .general:
+            generalTabContent
+        case .smartCurve:
+            smartCurveTabContent
+        case .menuBar:
+            menuBarTabContent
+        case .awake:
+            awakeTabContent
         }
-        .padding(.top, 4)
     }
 
     // MARK: - Tab 1: Geral
@@ -301,7 +258,13 @@ struct ColdBrewPreferencesView: View {
     private var generalTabContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             settingsGroup(title: "SISTEMA E LEITURA") {
-                settingsRow(title: "Abrir ao iniciar o macOS", verticalPadding: 10, showsDivider: true) {
+                settingsRow(
+                    title: "Abrir ao iniciar o macOS",
+                    subtitle: store.loginItemErrorMessage,
+                    subtitleColor: store.loginItemErrorMessage == nil ? nil : palette.accentBrew,
+                    verticalPadding: 10,
+                    showsDivider: true
+                ) {
                     ColdBrewToggle(isOn: store.launchAtLogin, style: .preferences) {
                         store.setLaunchAtLogin(!store.launchAtLogin)
                     }
@@ -387,6 +350,57 @@ struct ColdBrewPreferencesView: View {
                     ColdBrewShortcutRecorderButton(shortcut: store.preferences.togglePopoverShortcut) { shortcut in
                         store.setTogglePopoverShortcut(shortcut)
                     }
+                }
+            }
+
+            settingsGroup(title: "REDEFINIÇÃO") {
+                settingsRow(
+                    title: "Restaurar padrões",
+                    subtitle: showResetConfirmation
+                        ? "Padrões restaurados"
+                        : "Volta todas as preferências para os valores iniciais",
+                    verticalPadding: 10,
+                    showsDivider: false
+                ) {
+                    Button {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                            store.resetPreferencesToDefaults()
+                            showResetConfirmation = true
+                        }
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(2))
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                showResetConfirmation = false
+                            }
+                        }
+                    } label: {
+                        Text(showResetConfirmation ? "Restaurado" : "Restaurar")
+                            .font(ColdBrewFont.sans(11, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
+                            .background {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(palette.resetButtonFill)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(palette.resetButtonBorder, lineWidth: 1)
+                                    }
+                                    .shadow(
+                                        color: palette.chipShadowColor,
+                                        radius: palette.chipShadowRadius,
+                                        y: palette.chipShadowY
+                                    )
+                            }
+                    }
+                    .buttonStyle(
+                        ColdBrewInteractiveButtonStyle(
+                            cornerRadius: 6,
+                            pressScale: 0.96,
+                            hoverFillOpacity: 0.05,
+                            pressFillOpacity: 0.11
+                        )
+                    )
                 }
             }
         }
@@ -821,6 +835,7 @@ struct ColdBrewPreferencesView: View {
     private func settingsRow<Control: View>(
         title: String,
         subtitle: String? = nil,
+        subtitleColor: Color? = nil,
         verticalPadding: CGFloat = 9,
         showsDivider: Bool,
         @ViewBuilder control: () -> Control
@@ -834,7 +849,7 @@ struct ColdBrewPreferencesView: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(ColdBrewFont.sans(11))
-                        .foregroundStyle(palette.textSecondary)
+                        .foregroundStyle(subtitleColor ?? palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

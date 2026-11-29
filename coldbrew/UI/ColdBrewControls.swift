@@ -160,16 +160,10 @@ struct ColdBrewMenuPicker<Option: Hashable>: View {
                     }
                     .shadow(color: palette.chipShadowColor, radius: palette.chipShadowRadius, y: palette.chipShadowY)
             }
-            .background {
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear {
-                            buttonGlobalFrame = geo.frame(in: .global)
-                        }
-                        .onChange(of: geo.frame(in: .global)) { _, newFrame in
-                            buttonGlobalFrame = newFrame
-                        }
-                }
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { newFrame in
+                buttonGlobalFrame = newFrame
             }
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }

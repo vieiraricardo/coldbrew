@@ -599,11 +599,11 @@ struct ColdBrewTests {
 
         #expect(
             PreferencesWindowController.centeredWindowFrame(in: mainVisible)
-                == NSRect(x: 590, y: 283, width: 620, height: 628)
+                == NSRect(x: 590, y: 407, width: 620, height: 380)
         )
         #expect(
             PreferencesWindowController.centeredWindowFrame(in: ultrawideVisible)
-                == NSRect(x: 524, y: 1575, width: 620, height: 628)
+                == NSRect(x: 524, y: 1699, width: 620, height: 380)
         )
 
         let store = ColdBrewStore(
@@ -617,8 +617,16 @@ struct ColdBrewTests {
         let controller = PreferencesWindowController(store: store)
         let frame = controller.prepareWindowForTesting(in: mainVisible)
 
-        #expect(frame == NSRect(x: 590, y: 283, width: 620, height: 628))
+        #expect(frame == NSRect(x: 590, y: 407, width: 620, height: 380))
         #expect(controller.windowLevelForTesting == .normal)
+        let sizeConstraints = controller.windowSizeConstraintsForTesting
+        #expect(sizeConstraints?.min == NSSize(width: 620, height: 380))
+        #expect(sizeConstraints?.max == NSSize(width: 620, height: 380))
+
+        let scrollMetrics = controller.scrollMetricsForTesting
+        #expect(scrollMetrics != nil)
+        #expect((scrollMetrics?.viewportHeight ?? 0) > 200)
+        #expect((scrollMetrics?.contentHeight ?? 0) > (scrollMetrics?.viewportHeight ?? 0) + 100)
     }
 
     @Test @MainActor func appearancePreferencePersistsMigratesLegacyV1JSONAndUpdatesCallback() throws {
@@ -726,8 +734,10 @@ struct ColdBrewTests {
             .padding(24)
             .background(ColdBrewPalette.dark.bgBase)
 
-            try Self.assertAndOptionallyWriteSnapshot(
+            try Self.assertAndOptionallyWriteHostedSnapshot(
                 view: view,
+                size: CGSize(width: 668, height: 428),
+                colorScheme: .dark,
                 fileName: "preferences-\(entry.name).png",
                 outputDir: outputDir
             )
@@ -825,8 +835,10 @@ struct ColdBrewTests {
             .padding(24)
             .background(ColdBrewPalette.light.bgBase)
 
-            try Self.assertAndOptionallyWriteSnapshot(
+            try Self.assertAndOptionallyWriteHostedSnapshot(
                 view: view,
+                size: CGSize(width: 668, height: 428),
+                colorScheme: .light,
                 fileName: "preferences-light-\(entry.name).png",
                 outputDir: outputDir
             )
@@ -885,6 +897,48 @@ struct ColdBrewTests {
         sensorsStore.openSensors()
 
         return (autoStore, smartStore, manualStore, sensorsStore)
+    }
+
+    @MainActor
+    private static func assertAndOptionallyWriteHostedSnapshot<Content: View>(
+        view: Content,
+        size: CGSize,
+        colorScheme: ColorScheme,
+        fileName: String,
+        outputDir: String?
+    ) throws {
+        let hostingView = NSHostingView(rootView: view)
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        hostingView.wantsLayer = true
+
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+        window.contentView = hostingView
+
+        hostingView.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        hostingView.layoutSubtreeIfNeeded()
+        hostingView.displayIfNeeded()
+
+        guard let rep = hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds) else {
+            Issue.record("Failed to allocate NSBitmapImageRep for \(fileName)")
+            return
+        }
+        hostingView.cacheDisplay(in: hostingView.bounds, to: rep)
+        let png = rep.representation(using: .png, properties: [:])
+        #expect(png != nil)
+
+        if let outputDir, let png {
+            let url = URL(fileURLWithPath: outputDir).appendingPathComponent(fileName)
+            try png.write(to: url)
+        }
     }
 
     @MainActor

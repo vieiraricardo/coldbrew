@@ -25,7 +25,7 @@ private final class ColdBrewPreferencesWindow: NSWindow {
 
 @MainActor
 final class PreferencesWindowController: NSObject, NSWindowDelegate {
-    nonisolated static let windowSize = NSSize(width: 620, height: 628)
+    nonisolated static let windowSize = NSSize(width: 620, height: 380)
 
     private let store: ColdBrewStore
     private var window: ColdBrewPreferencesWindow?
@@ -37,6 +37,35 @@ final class PreferencesWindowController: NSObject, NSWindowDelegate {
 
     var windowLevelForTesting: NSWindow.Level? {
         window?.level
+    }
+
+    var windowSizeConstraintsForTesting: (min: NSSize, max: NSSize)? {
+        guard let window else { return nil }
+        return (window.minSize, window.maxSize)
+    }
+
+    var scrollMetricsForTesting: (viewportHeight: CGFloat, contentHeight: CGFloat)? {
+        guard let rootView = window?.contentViewController?.view else { return nil }
+        rootView.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        rootView.layoutSubtreeIfNeeded()
+        guard let scrollView = Self.findScrollView(in: rootView),
+              let documentView = scrollView.documentView else {
+            return nil
+        }
+        return (scrollView.contentView.bounds.height, documentView.bounds.height)
+    }
+
+    private static func findScrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView {
+            return scrollView
+        }
+        for subview in view.subviews {
+            if let found = findScrollView(in: subview) {
+                return found
+            }
+        }
+        return nil
     }
 
     nonisolated static func centeredWindowFrame(size: NSSize = windowSize, in visibleFrame: NSRect) -> NSRect {
