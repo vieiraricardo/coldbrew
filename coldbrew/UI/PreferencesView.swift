@@ -257,9 +257,9 @@ struct ColdBrewPreferencesView: View {
 
     private var generalTabContent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            settingsGroup(title: "SISTEMA E LEITURA") {
+            settingsGroup(title: L10n.tr("preferences.general.section.system")) {
                 settingsRow(
-                    title: "Abrir ao iniciar o macOS",
+                    title: L10n.tr("preferences.general.launch_at_login"),
                     subtitle: store.loginItemErrorMessage,
                     subtitleColor: store.loginItemErrorMessage == nil ? nil : palette.accentBrew,
                     verticalPadding: 10,
@@ -270,7 +270,7 @@ struct ColdBrewPreferencesView: View {
                     }
                 }
 
-                settingsRow(title: "Aparência", showsDivider: true) {
+                settingsRow(title: L10n.tr("preferences.general.appearance"), showsDivider: true) {
                     ColdBrewMenuPicker(
                         selectedLabel: store.preferences.appearance.title,
                         options: AppAppearance.allCases,
@@ -281,7 +281,7 @@ struct ColdBrewPreferencesView: View {
                     }
                 }
 
-                settingsRow(title: "Modo ao iniciar", showsDivider: true) {
+                settingsRow(title: L10n.tr("preferences.general.startup_mode"), showsDivider: true) {
                     ColdBrewMenuPicker(
                         selectedLabel: store.preferences.launchFanMode.title,
                         options: FanMode.allCases,
@@ -292,11 +292,11 @@ struct ColdBrewPreferencesView: View {
                     }
                 }
 
-                settingsRow(title: "Unidade de temperatura", showsDivider: true) {
+                settingsRow(title: L10n.tr("preferences.general.temperature_unit"), showsDivider: true) {
                     temperatureUnitSegmented
                 }
 
-                settingsRow(title: "Intervalo dos sensores", showsDivider: false) {
+                settingsRow(title: L10n.tr("preferences.general.sensor_interval"), showsDivider: false) {
                     ColdBrewMenuPicker(
                         selectedLabel: "\(Int(store.preferences.pollingIntervalSeconds))s",
                         options: ColdBrewPreferences.pollingIntervalOptions,
@@ -309,8 +309,8 @@ struct ColdBrewPreferencesView: View {
                 }
             }
 
-            settingsGroup(title: "PROTEÇÃO TÉRMICA") {
-                settingsRow(title: "Sensor de referência", showsDivider: true) {
+            settingsGroup(title: L10n.tr("preferences.general.section.thermal_protection")) {
+                settingsRow(title: L10n.tr("preferences.general.reference_sensor"), showsDivider: true) {
                     ColdBrewMenuPicker(
                         selectedLabel: store.preferences.referenceSensor.title,
                         options: ReferenceThermalSensor.allCases,
@@ -322,8 +322,8 @@ struct ColdBrewPreferencesView: View {
                 }
 
                 settingsRow(
-                    title: "Retomar automático acima de",
-                    subtitle: "Sobrepõe o modo manual se o Mac aquecer demais",
+                    title: L10n.tr("preferences.general.auto_resume_above"),
+                    subtitle: L10n.tr("preferences.general.auto_resume_subtitle"),
                     verticalPadding: 10,
                     showsDivider: false
                 ) {
@@ -339,26 +339,26 @@ struct ColdBrewPreferencesView: View {
                 }
             }
 
-            settingsGroup(title: "ATALHOS GLOBAIS") {
-                settingsRow(title: "Alternar Manter desperto", showsDivider: true) {
+            settingsGroup(title: L10n.tr("preferences.general.section.shortcuts")) {
+                settingsRow(title: L10n.tr("preferences.general.shortcut.toggle_awake"), showsDivider: true) {
                     ColdBrewShortcutRecorderButton(shortcut: store.preferences.toggleAwakeShortcut) { shortcut in
                         store.setToggleAwakeShortcut(shortcut)
                     }
                 }
 
-                settingsRow(title: "Abrir janela do Cold Brew", showsDivider: false) {
+                settingsRow(title: L10n.tr("preferences.general.shortcut.open_popover"), showsDivider: false) {
                     ColdBrewShortcutRecorderButton(shortcut: store.preferences.togglePopoverShortcut) { shortcut in
                         store.setTogglePopoverShortcut(shortcut)
                     }
                 }
             }
 
-            settingsGroup(title: "REDEFINIÇÃO") {
+            settingsGroup(title: L10n.tr("preferences.general.section.reset")) {
                 settingsRow(
-                    title: "Restaurar padrões",
+                    title: L10n.tr("preferences.general.reset.title"),
                     subtitle: showResetConfirmation
-                        ? "Padrões restaurados"
-                        : "Volta todas as preferências para os valores iniciais",
+                        ? L10n.tr("preferences.general.reset.subtitle_done")
+                        : L10n.tr("preferences.general.reset.subtitle"),
                     verticalPadding: 10,
                     showsDivider: false
                 ) {
@@ -374,7 +374,7 @@ struct ColdBrewPreferencesView: View {
                             }
                         }
                     } label: {
-                        Text(showResetConfirmation ? "Restaurado" : "Restaurar")
+                        Text(showResetConfirmation ? L10n.tr("preferences.general.reset.button_done") : L10n.tr("preferences.general.reset.button"))
                             .font(ColdBrewFont.sans(11, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                             .padding(.horizontal, 10)
@@ -471,16 +471,21 @@ struct ColdBrewPreferencesView: View {
         let deltaRPM = max(0, proactiveRPM - baselineRPM)
 
         return VStack(alignment: .leading, spacing: 16) {
-            settingsGroup(title: "PERFIL E VISUALIZAÇÃO") {
+            settingsGroup(title: L10n.tr("preferences.smart.section.profile_preview")) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text("Perfil padrão")
+                        Text(L10n.tr("preferences.smart.default_profile"))
                             .font(ColdBrewFont.sans(12, weight: .medium))
                             .foregroundStyle(palette.textPrimary)
 
                         Spacer()
 
-                        Text("Início \(ColdBrewFormatter.temperatureWithUnit(activeProfile.startTemperatureC, unit: store.temperatureUnit))")
+                        Text(
+                            L10n.fmt(
+                                "popover.smart.start_threshold",
+                                ColdBrewFormatter.temperatureWithUnit(activeProfile.startTemperatureC, unit: store.temperatureUnit)
+                            )
+                        )
                             .font(ColdBrewFont.mono(11))
                             .foregroundStyle(palette.textSecondary)
                     }
@@ -548,10 +553,10 @@ struct ColdBrewPreferencesView: View {
                 .padding(.vertical, 12)
             }
 
-            settingsGroup(title: "SENSIBILIDADE") {
+            settingsGroup(title: L10n.tr("preferences.smart.section.sensitivity")) {
                 settingsRow(
-                    title: "Histerese (banda morta)",
-                    subtitle: "Diferença mínima de RPM para ajustar ventoinhas",
+                    title: L10n.tr("preferences.smart.hysteresis.title"),
+                    subtitle: L10n.tr("preferences.smart.hysteresis.subtitle"),
                     verticalPadding: 10,
                     showsDivider: true
                 ) {
@@ -567,8 +572,8 @@ struct ColdBrewPreferencesView: View {
                 }
 
                 settingsRow(
-                    title: "Abaixo da temperatura de início",
-                    subtitle: "Como agir enquanto o Mac estiver frio",
+                    title: L10n.tr("preferences.smart.below_threshold.title"),
+                    subtitle: L10n.tr("preferences.smart.below_threshold.subtitle"),
                     verticalPadding: 10,
                     showsDivider: false
                 ) {
@@ -589,7 +594,7 @@ struct ColdBrewPreferencesView: View {
 
     private var menuBarTabContent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            settingsGroup(title: "PRÉVIA") {
+            settingsGroup(title: L10n.tr("preferences.menubar.section.preview")) {
                 HStack {
                     Spacer()
                     MenuBarStatusView(store: store, isPopoverOpen: false, previewAwakeDot: true)
@@ -614,22 +619,22 @@ struct ColdBrewPreferencesView: View {
                 .padding(.vertical, 14)
             }
 
-            settingsGroup(title: "EXIBIÇÃO") {
-                settingsRow(title: "Mostrar temperatura", verticalPadding: 10, showsDivider: true) {
+            settingsGroup(title: L10n.tr("preferences.menubar.section.display")) {
+                settingsRow(title: L10n.tr("preferences.menubar.show_temperature"), verticalPadding: 10, showsDivider: true) {
                     ColdBrewToggle(isOn: store.preferences.showMenuBarTemperature, style: .preferences) {
                         store.setShowMenuBarTemperature(!store.preferences.showMenuBarTemperature)
                     }
                 }
 
-                settingsRow(title: "Mostrar rotação (RPM)", verticalPadding: 10, showsDivider: true) {
+                settingsRow(title: L10n.tr("preferences.menubar.show_rpm"), verticalPadding: 10, showsDivider: true) {
                     ColdBrewToggle(isOn: store.preferences.showMenuBarRPM, style: .preferences) {
                         store.setShowMenuBarRPM(!store.preferences.showMenuBarRPM)
                     }
                 }
 
                 settingsRow(
-                    title: "Indicador de Manter desperto",
-                    subtitle: "Ponto âmbar quando o Mac estiver ativo",
+                    title: L10n.tr("preferences.menubar.awake_indicator.title"),
+                    subtitle: L10n.tr("preferences.menubar.awake_indicator.subtitle"),
                     verticalPadding: 10,
                     showsDivider: true
                 ) {
@@ -638,7 +643,7 @@ struct ColdBrewPreferencesView: View {
                     }
                 }
 
-                settingsRow(title: "Formato da rotação", showsDivider: false) {
+                settingsRow(title: L10n.tr("preferences.menubar.rpm_format"), showsDivider: false) {
                     HStack(spacing: 0) {
                         ForEach(MenuBarRPMFormat.allCases) { format in
                             let isSelected = store.preferences.menuBarRPMFormat == format
@@ -699,9 +704,9 @@ struct ColdBrewPreferencesView: View {
 
     private var awakeTabContent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            settingsGroup(title: "PADRÕES DE ATIVAÇÃO") {
+            settingsGroup(title: L10n.tr("preferences.awake.section.defaults")) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Duração padrão ao ativar")
+                    Text(L10n.tr("preferences.awake.default_duration"))
                         .font(ColdBrewFont.sans(12, weight: .medium))
                         .foregroundStyle(palette.textPrimary)
 
@@ -770,8 +775,8 @@ struct ColdBrewPreferencesView: View {
                 }
 
                 settingsRow(
-                    title: "Permitir escurecer display por padrão",
-                    subtitle: "Reduz o brilho da tela sem suspender o Mac",
+                    title: L10n.tr("preferences.awake.allow_display_dim.title"),
+                    subtitle: L10n.tr("preferences.awake.allow_display_dim.subtitle"),
                     verticalPadding: 10,
                     showsDivider: true
                 ) {
@@ -780,21 +785,21 @@ struct ColdBrewPreferencesView: View {
                     }
                 }
 
-                settingsRow(title: "Ativar ao abrir o Cold Brew", verticalPadding: 10, showsDivider: false) {
+                settingsRow(title: L10n.tr("preferences.awake.enable_on_launch"), verticalPadding: 10, showsDivider: false) {
                     ColdBrewToggle(isOn: store.preferences.activateAwakeOnLaunch, style: .preferences) {
                         store.setActivateAwakeOnLaunch(!store.preferences.activateAwakeOnLaunch)
                     }
                 }
             }
 
-            settingsGroup(title: "COMPORTAMENTO NO MACOS") {
+            settingsGroup(title: L10n.tr("preferences.awake.section.macos_behavior")) {
                 HStack(alignment: .top, spacing: 10) {
                     Circle()
                         .fill(palette.accentBrew)
                         .frame(width: 5, height: 5)
                         .padding(.top, 5)
 
-                    Text("Asserções nativas do IOKit evitam o repouso automático com a tampa aberta e são liberadas imediatamente ao desligar o recurso ou sair do Cold Brew.")
+                    Text(L10n.tr("preferences.awake.macos_behavior.description"))
                         .font(ColdBrewFont.sans(11))
                         .foregroundStyle(palette.textSecondary)
                         .lineSpacing(3)

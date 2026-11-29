@@ -261,14 +261,23 @@ struct ColdBrewTests {
     }
 
     @Test func manualPresetsScaleAndFormatCorrectly() {
-        let presets = ManualFanPreset.presets(minRPM: 1200, maxRPM: 6000)
-        #expect(presets.map(\.title) == ["Silêncio", "Médio", "Frio", "Máx."])
-        #expect(presets.map(\.rpm) == [1600, 3200, 4600, 6000])
+        ColdBrewLocalization.$languageOverride.withValue("en") {
+            let presets = ManualFanPreset.presets(minRPM: 1200, maxRPM: 6000)
+            #expect(presets.map(\.title) == ["Quiet", "Medium", "Cool", "Max"])
+            #expect(presets.map(\.rpm) == [1600, 3200, 4600, 6000])
 
-        #expect(ColdBrewFormatter.rpmGrouped(1200) == "1.200")
-        #expect(ColdBrewFormatter.rpmGrouped(950) == "950")
-        #expect(ColdBrewFormatter.rpmCompact(1200) == "1.2k")
-        #expect(ColdBrewFormatter.rpmCompact(3120) == "3.1k")
+            #expect(ColdBrewFormatter.rpmGrouped(1200) == "1,200")
+            #expect(ColdBrewFormatter.rpmGrouped(950) == "950")
+            #expect(ColdBrewFormatter.rpmCompact(1200) == "1.2k")
+            #expect(ColdBrewFormatter.rpmCompact(3120) == "3.1k")
+        }
+
+        ColdBrewLocalization.$languageOverride.withValue("pt-BR") {
+            let presets = ManualFanPreset.presets(minRPM: 1200, maxRPM: 6000)
+            #expect(presets.map(\.title) == ["Silêncio", "Médio", "Frio", "Máx."])
+            #expect(ColdBrewFormatter.rpmGrouped(1200) == "1.200")
+            #expect(ColdBrewFormatter.rpmGrouped(950) == "950")
+        }
     }
 
     // MARK: - Awake / Inactivity Manager
@@ -278,13 +287,21 @@ struct ColdBrewTests {
         let awake = AwakeManager(backend: backend, startTimer: false)
         let t0 = Date(timeIntervalSince1970: 1_000_000)
 
-        #expect(!awake.isActive)
-        awake.setActive(true, now: t0)
-        #expect(awake.isActive)
-        #expect(backend.created.count == 1)
-        #expect(backend.created[0].allowDisplayDim == false)
-        #expect(awake.selectedDuration == .hours2)
-        #expect(awake.formattedRemaining == "2h 0m restantes")
+        ColdBrewLocalization.$languageOverride.withValue("en") {
+            #expect(!awake.isActive)
+            awake.setActive(true, now: t0)
+            #expect(awake.isActive)
+            #expect(backend.created.count == 1)
+            #expect(backend.created[0].allowDisplayDim == false)
+            #expect(awake.selectedDuration == .hours2)
+            #expect(awake.formattedRemaining == "2h 0m left")
+            #expect(awake.activeAssertionReason == "Cold Brew keeping Mac awake")
+        }
+
+        ColdBrewLocalization.$languageOverride.withValue("pt-BR") {
+            #expect(awake.formattedRemaining == "2h 0m restantes")
+            #expect(awake.activeAssertionReason == "Cold Brew mantendo o Mac desperto")
+        }
 
         // Enabling allowDisplayDim creates replacement assertion before releasing old one
         awake.setAllowDisplayDim(true)
@@ -296,7 +313,12 @@ struct ColdBrewTests {
         awake.selectDuration(.minutes30, now: t0)
         awake.tick(now: t0.addingTimeInterval(1200))
         #expect(awake.isActive)
-        #expect(awake.formattedRemaining == "10m restantes")
+        ColdBrewLocalization.$languageOverride.withValue("en") {
+            #expect(awake.formattedRemaining == "10m left")
+        }
+        ColdBrewLocalization.$languageOverride.withValue("pt-BR") {
+            #expect(awake.formattedRemaining == "10m restantes")
+        }
 
         awake.tick(now: t0.addingTimeInterval(1801))
         #expect(!awake.isActive)
@@ -307,7 +329,12 @@ struct ColdBrewTests {
         awake.setActive(true, now: t0)
         awake.tick(now: t0.addingTimeInterval(86_400))
         #expect(awake.isActive)
-        #expect(awake.formattedRemaining == "indefinido")
+        ColdBrewLocalization.$languageOverride.withValue("en") {
+            #expect(awake.formattedRemaining == "indefinite")
+        }
+        ColdBrewLocalization.$languageOverride.withValue("pt-BR") {
+            #expect(awake.formattedRemaining == "indefinido")
+        }
     }
 
     // MARK: - ColdBrewStore Mode Authorization & Thermal Safety
@@ -538,7 +565,12 @@ struct ColdBrewTests {
         // Menu bar RPM formatting toggle
         #expect(store.statusBarRPMText == "3.1k")
         store.setMenuBarRPMFormat(.full)
-        #expect(store.statusBarRPMText == "3.120")
+        ColdBrewLocalization.$languageOverride.withValue("en") {
+            #expect(store.statusBarRPMText == "3,120")
+        }
+        ColdBrewLocalization.$languageOverride.withValue("pt-BR") {
+            #expect(store.statusBarRPMText == "3.120")
+        }
 
         // Reference sensor selection (CPU vs GPU vs max)
         let splitTelemetry = TelemetrySnapshot(
@@ -845,6 +877,148 @@ struct ColdBrewTests {
         }
     }
 
+    // MARK: - Localization
+
+    @Test @MainActor func localizationResolvesSystemLanguagesAndLoadsAllKeysInEnglishAndPortuguese() throws {
+        // Primary language starting with "pt" resolves to pt-BR; everything else falls back to English
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["pt-BR", "en-US"]) == "pt-BR")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["pt-PT"]) == "pt-BR")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["pt_BR"]) == "pt-BR")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["pt"]) == "pt-BR")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["en-BR", "pt-BR"]) == "en")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["en-US", "pt-BR"]) == "en")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["es-ES"]) == "en")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["fr-FR"]) == "en")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: ["ja-JP"]) == "en")
+        #expect(ColdBrewLocalization.resolvedLanguage(for: []) == "en")
+
+        let enURL = try #require(Bundle.main.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: "en"))
+        let ptURL = try #require(Bundle.main.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: "pt-BR"))
+        let enStrings = try #require(NSDictionary(contentsOf: enURL) as? [String: String])
+        let ptStrings = try #require(NSDictionary(contentsOf: ptURL) as? [String: String])
+
+        #expect(!enStrings.isEmpty)
+        #expect(Set(enStrings.keys) == Set(ptStrings.keys))
+        for (key, value) in enStrings {
+            #expect(!value.isEmpty)
+            #expect(value != key, "English entry should resolve copy instead of raw key '\(key)'")
+        }
+        for (key, value) in ptStrings {
+            #expect(!value.isEmpty)
+            #expect(value != key, "Portuguese entry should resolve copy instead of raw key '\(key)'")
+        }
+
+        ColdBrewLocalization.$languageOverride.withValue("en") {
+            #expect(FanMode.allCases.map(\.title) == ["Automatic", "Smart", "Custom"])
+            #expect(SmartCurveProfile.allCases.map(\.title) == ["Gentle", "Balanced", "Aggressive"])
+            #expect(PreferencesTab.allCases.map(\.title) == ["General", "Smart Curve", "Menu Bar", "Keep Awake"])
+            #expect(FanReading.labels(forIndex: 0, totalCount: 2).label == "Left Fan")
+            #expect(FanReading.labels(forIndex: 0, totalCount: 2).shortLabel == "Left")
+            #expect(FanControlError.userCancelled.localizedDescription == "Administrator permission was cancelled.")
+            #expect(ColdBrewFormatter.remainingDuration(3900) == "1h 5m left")
+        }
+
+        ColdBrewLocalization.$languageOverride.withValue("pt-BR") {
+            #expect(FanMode.allCases.map(\.title) == ["Automático", "Inteligente", "Personalizado"])
+            #expect(SmartCurveProfile.allCases.map(\.title) == ["Suave", "Equilibrada", "Agressiva"])
+            #expect(PreferencesTab.allCases.map(\.title) == ["Geral", "Curva inteligente", "Barra de menu", "Manter desperto"])
+            #expect(FanReading.labels(forIndex: 0, totalCount: 2).label == "Ventoinha esquerda")
+            #expect(FanReading.labels(forIndex: 0, totalCount: 2).shortLabel == "Esq")
+            #expect(FanControlError.userCancelled.localizedDescription == "Permissão de administrador cancelada.")
+            #expect(ColdBrewFormatter.remainingDuration(3900) == "1h 5m restantes")
+        }
+
+        ColdBrewLocalization.$languageOverride.withValue("es-ES") {
+            #expect(FanMode.allCases.map(\.title) == ["Automatic", "Smart", "Custom"])
+        }
+    }
+
+    @Test @MainActor func localizationRendersEnglishAndPortugueseSnapshotsCleanly() async throws {
+        let outputDir = ProcessInfo.processInfo.environment["COLDBREW_SNAPSHOT_DIR"]
+
+        let specs: [(code: String, slug: String)] = [
+            ("en", "en"),
+            ("pt-BR", "pt")
+        ]
+
+        for spec in specs {
+            let (_, smartStore, _, sensorsStore) = await ColdBrewLocalization.$languageOverride.withValue(spec.code) {
+                await Self.makePopoverSnapshotStores(appearance: .dark)
+            }
+
+            try ColdBrewLocalization.$languageOverride.withValue(spec.code) {
+                #expect(smartStore.thermalScaleDescription.contains(spec.code == "en" ? "proactive cooling" : "resfriamento antecipado"))
+
+                let smartPopover = ColdBrewPopoverView(
+                    store: smartStore,
+                    onQuit: {},
+                    useLiveGlassBackdrop: false
+                )
+                .environment(\.colorScheme, .dark)
+                .padding(24)
+                .background(ColdBrewPalette.dark.bgBase)
+
+                try Self.assertAndOptionallyWriteSnapshot(
+                    view: smartPopover,
+                    fileName: "popover-\(spec.slug)-inteligente.png",
+                    outputDir: outputDir
+                )
+
+                let sensorsPopover = ColdBrewPopoverView(
+                    store: sensorsStore,
+                    onQuit: {},
+                    useLiveGlassBackdrop: false
+                )
+                .environment(\.colorScheme, .dark)
+                .padding(24)
+                .background(ColdBrewPalette.dark.bgBase)
+
+                try Self.assertAndOptionallyWriteSnapshot(
+                    view: sensorsPopover,
+                    fileName: "sensors-\(spec.slug)-todos.png",
+                    outputDir: nil
+                )
+            }
+
+            let loginBackend = MockLoginItemBackend()
+            try loginBackend.setEnabled(true)
+            let prefStore = ColdBrewLocalization.$languageOverride.withValue(spec.code) {
+                let s = ColdBrewStore(
+                    smcClient: nil,
+                    fanBackend: MockFanControlBackend(),
+                    loginItemBackend: loginBackend,
+                    awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+                    initialTelemetry: Self.sampleTelemetry(tempC: 68, rpm: 3120),
+                    autoStartPolling: false
+                )
+                s.setLaunchFanMode(.smart)
+                s.setLaunchAtLogin(true)
+                s.setAppearance(.dark)
+                return s
+            }
+
+            try ColdBrewLocalization.$languageOverride.withValue(spec.code) {
+                let prefView = ColdBrewPreferencesView(
+                    store: prefStore,
+                    initialTab: .general,
+                    useLiveGlassBackdrop: false,
+                    showMockWindowControls: true
+                )
+                .environment(\.colorScheme, .dark)
+                .padding(24)
+                .background(ColdBrewPalette.dark.bgBase)
+
+                try Self.assertAndOptionallyWriteHostedSnapshot(
+                    view: prefView,
+                    size: CGSize(width: 668, height: 428),
+                    colorScheme: .dark,
+                    fileName: "preferences-\(spec.slug)-geral.png",
+                    outputDir: outputDir
+                )
+            }
+        }
+    }
+
     @MainActor
     private static func makePopoverSnapshotStores(
         appearance: AppAppearance
@@ -967,9 +1141,11 @@ struct ColdBrewTests {
 
     private static func sampleTelemetry(tempC: Double, rpm: Double, rightRPM: Double? = nil) -> TelemetrySnapshot {
         let right = rightRPM ?? rpm
+        let leftLabels = FanReading.labels(forIndex: 0, totalCount: 2)
+        let rightLabels = FanReading.labels(forIndex: 1, totalCount: 2)
         let fans = [
-            FanReading(id: 0, label: "Ventoinha esquerda", shortLabel: "Esq", currentRPM: rpm, minRPM: 1200, maxRPM: 6000, targetRPM: rpm, isManual: false),
-            FanReading(id: 1, label: "Ventoinha direita", shortLabel: "Dir", currentRPM: right, minRPM: 1200, maxRPM: 6000, targetRPM: right, isManual: false)
+            FanReading(id: 0, label: leftLabels.label, shortLabel: leftLabels.shortLabel, currentRPM: rpm, minRPM: 1200, maxRPM: 6000, targetRPM: rpm, isManual: false),
+            FanReading(id: 1, label: rightLabels.label, shortLabel: rightLabels.shortLabel, currentRPM: right, minRPM: 1200, maxRPM: 6000, targetRPM: right, isManual: false)
         ]
         let sensors = [
             TemperatureSensor(id: "cpu-core-avg", name: "CPU Core Average", temperatureC: tempC, category: .cpu, isHighlighted: true),
@@ -1016,11 +1192,13 @@ struct ColdBrewTests {
             all[13],
             all[17]
         ]
+        let leftLabels = FanReading.labels(forIndex: 0, totalCount: 2)
+        let rightLabels = FanReading.labels(forIndex: 1, totalCount: 2)
         return TelemetrySnapshot(
             cpuTemperatureC: 68,
             fans: [
-                FanReading(id: 0, label: "Ventoinha esquerda", shortLabel: "Esq", currentRPM: 3120, minRPM: 1200, maxRPM: 6000, targetRPM: 3120, isManual: false),
-                FanReading(id: 1, label: "Ventoinha direita", shortLabel: "Dir", currentRPM: 3090, minRPM: 1200, maxRPM: 6000, targetRPM: 3090, isManual: false)
+                FanReading(id: 0, label: leftLabels.label, shortLabel: leftLabels.shortLabel, currentRPM: 3120, minRPM: 1200, maxRPM: 6000, targetRPM: 3120, isManual: false),
+                FanReading(id: 1, label: rightLabels.label, shortLabel: rightLabels.shortLabel, currentRPM: 3090, minRPM: 1200, maxRPM: 6000, targetRPM: 3090, isManual: false)
             ],
             previewSensors: preview,
             allSensors: all,

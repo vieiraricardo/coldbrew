@@ -113,7 +113,7 @@ final class ColdBrewStore {
     }
 
     var fanSplitSubtitle: String {
-        guard !telemetry.fans.isEmpty else { return "Sem ventoinhas detectadas" }
+        guard !telemetry.fans.isEmpty else { return L10n.tr("fans.none_detected") }
         if telemetry.fans.count == 1 {
             let fan = telemetry.fans[0]
             return "\(fan.shortLabel) \(ColdBrewFormatter.rpmGrouped(fan.currentRPM))"
@@ -127,11 +127,11 @@ final class ColdBrewStore {
         let pct = telemetry.fanLoadPercentage
         switch fanMode {
         case .automatic:
-            return "\(pct)% da máx. · controlado pelo macOS"
+            return L10n.fmt("fan_scale.automatic", pct)
         case .smart:
-            return "\(pct)% da máx. · resfriamento antecipado"
+            return L10n.fmt("fan_scale.smart", pct)
         case .manual:
-            return "\(pct)% da máx. · rotação fixa manual"
+            return L10n.fmt("fan_scale.manual", pct)
         }
     }
 
@@ -198,7 +198,7 @@ final class ColdBrewStore {
             launchAtLogin = enabled
         } catch {
             launchAtLogin = loginItemBackend.isEnabled
-            loginItemErrorMessage = "Não foi possível atualizar a inicialização no macOS: \(error.localizedDescription)"
+            loginItemErrorMessage = L10n.fmt("error.login_item_update", error.localizedDescription)
         }
     }
 

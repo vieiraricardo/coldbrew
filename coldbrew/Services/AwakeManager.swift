@@ -59,7 +59,7 @@ final class AwakeManager {
     }
 
     var activeAssertionReason: String {
-        "Cold Brew mantendo o Mac desperto"
+        L10n.tr("awake.assertion_reason")
     }
 
     func setActive(_ active: Bool, now: Date = Date()) {

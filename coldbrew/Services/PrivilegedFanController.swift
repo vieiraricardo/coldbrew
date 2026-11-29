@@ -18,15 +18,15 @@ nonisolated enum FanControlError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .userCancelled:
-            return "Permissão de administrador cancelada."
+            return L10n.tr("fan_error.user_cancelled")
         case .helperMissingFromBundle:
-            return "O ajudante privilegiado do Cold Brew não foi encontrado no pacote do app."
+            return L10n.tr("fan_error.helper_missing")
         case .invalidBundlePath:
-            return "Caminho inválido do pacote do aplicativo."
+            return L10n.tr("fan_error.invalid_bundle_path")
         case .installationFailed(let detail):
-            return "Não foi possível instalar o serviço de ventoinhas: \(detail)"
+            return L10n.fmt("fan_error.installation_failed", detail)
         case .xpcFailed(let detail):
-            return "Falha ao aplicar rotação nas ventoinhas: \(detail)"
+            return L10n.fmt("fan_error.xpc_failed", detail)
         }
     }
 }
@@ -74,7 +74,7 @@ nonisolated final class XPCPrivilegedFanController: FanControlBackend, @unchecke
         }
         try await installHelperWithAdminPrompt()
         guard await isCurrentHelperReady() else {
-            throw FanControlError.installationFailed("O serviço instalado não respondeu ao ping inicial.")
+            throw FanControlError.installationFailed(L10n.tr("fan_error.helper_no_ping"))
         }
     }
 
@@ -148,7 +148,7 @@ nonisolated final class XPCPrivilegedFanController: FanControlBackend, @unchecke
 
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeoutSeconds) {
                 complete(
-                    .failure(FanControlError.xpcFailed("Tempo esgotado ao comunicar com o serviço de ventoinhas.")),
+                    .failure(FanControlError.xpcFailed(L10n.tr("fan_error.xpc_timeout"))),
                     true
                 )
             }
@@ -158,7 +158,7 @@ nonisolated final class XPCPrivilegedFanController: FanControlBackend, @unchecke
             } as? ColdBrewSMCHelperProtocol
 
             guard let proxy else {
-                complete(.failure(FanControlError.xpcFailed("Interface XPC indisponível.")), false)
+                complete(.failure(FanControlError.xpcFailed(L10n.tr("fan_error.xpc_unavailable"))), false)
                 return
             }
 
@@ -166,7 +166,7 @@ nonisolated final class XPCPrivilegedFanController: FanControlBackend, @unchecke
                 if success {
                     complete(.success(()), false)
                 } else {
-                    complete(.failure(FanControlError.xpcFailed(message ?? "Erro desconhecido.")), false)
+                    complete(.failure(FanControlError.xpcFailed(message ?? L10n.tr("fan_error.unknown"))), false)
                 }
             }
         }
@@ -261,12 +261,13 @@ nonisolated final class XPCPrivilegedFanController: FanControlBackend, @unchecke
             "launchctl bootstrap system \(escapedLaunchPlist)"
         ].joined(separator: " && ")
 
+        let escapedPrompt = appleScriptStringEscaped(L10n.tr("fan_error.auth_prompt"))
         let appleScriptSource = """
-        do shell script "\(appleScriptStringEscaped(shellCommand))" with administrator privileges with prompt "O Cold Brew precisa de permissão de administrador para controlar as ventoinhas do Mac."
+        do shell script "\(appleScriptStringEscaped(shellCommand))" with administrator privileges with prompt "\(escapedPrompt)"
         """
 
         guard let script = NSAppleScript(source: appleScriptSource) else {
-            throw FanControlError.installationFailed("Falha ao preparar o pedido de autorização.")
+            throw FanControlError.installationFailed(L10n.tr("fan_error.auth_prepare_failed"))
         }
 
         var errorInfo: NSDictionary?
@@ -276,7 +277,7 @@ nonisolated final class XPCPrivilegedFanController: FanControlBackend, @unchecke
             if errorNumber == -128 {
                 throw FanControlError.userCancelled
             }
-            let message = (errorInfo[NSAppleScript.errorMessage] as? String) ?? "Erro \(errorNumber ?? -1)"
+            let message = (errorInfo[NSAppleScript.errorMessage] as? String) ?? L10n.fmt("fan_error.apple_script_number", errorNumber ?? -1)
             throw FanControlError.installationFailed(message)
         }
         _ = result

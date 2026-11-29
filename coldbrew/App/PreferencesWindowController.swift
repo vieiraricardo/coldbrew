@@ -139,7 +139,7 @@ final class PreferencesWindowController: NSObject, NSWindowDelegate {
         )
         win.level = .normal
         win.collectionBehavior = [.moveToActiveSpace]
-        win.title = "Preferências"
+        win.title = L10n.tr("preferences.window.title")
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.titlebarSeparatorStyle = .none

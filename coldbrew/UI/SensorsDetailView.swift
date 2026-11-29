@@ -48,7 +48,7 @@ struct SensorsDetailView: View {
 
     private var headerSection: some View {
         let count = store.telemetry.totalSensorCount
-        let subtitle = count == 1 ? "1 sensor ativo" : "\(count) sensores ativos"
+        let subtitle = count == 1 ? L10n.tr("sensors.count.singular") : L10n.fmt("sensors.count.plural", count)
 
         return HStack(spacing: 12) {
             HStack(spacing: 10) {
@@ -78,7 +78,7 @@ struct SensorsDetailView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Sensores de temperatura")
+                    Text(L10n.tr("sensors.title"))
                         .font(ColdBrewFont.sans(14, weight: .semibold))
                         .tracking(-0.14)
                         .foregroundStyle(palette.textPrimary)
@@ -153,14 +153,14 @@ struct SensorsDetailView: View {
     private var listSection: some View {
         VStack(spacing: 2) {
             HStack {
-                Text("SENSOR")
+                Text(L10n.tr("sensors.column.sensor"))
                     .font(ColdBrewFont.sans(10, weight: .semibold))
                     .tracking(0.6)
                     .foregroundStyle(palette.textMonoMuted)
 
                 Spacer()
 
-                Text("VALOR \(store.temperatureUnit.symbol)")
+                Text(L10n.fmt("sensors.column.value", store.temperatureUnit.symbol))
                     .font(ColdBrewFont.sans(10, weight: .semibold))
                     .tracking(0.6)
                     .foregroundStyle(palette.textMonoMuted)
@@ -175,7 +175,7 @@ struct SensorsDetailView: View {
             }
 
             if store.telemetry.allSensors.isEmpty {
-                Text("Nenhum sensor térmico detectado.")
+                Text(L10n.tr("sensors.empty"))
                     .font(ColdBrewFont.sans(12))
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity)
@@ -210,7 +210,7 @@ struct SensorsDetailView: View {
                     Color.clear
                         .frame(width: 18, height: 12)
 
-                    Text("UNIDADES DE DISCO")
+                    Text(L10n.tr("sensors.disks_section"))
                         .font(ColdBrewFont.sans(10, weight: .semibold))
                         .tracking(0.5)
                         .foregroundStyle(palette.textMonoMuted)

@@ -52,7 +52,7 @@ struct SmartCurveChartView: View {
         if deltaRounded >= 100 {
             return "\(tempText) · +\(ColdBrewFormatter.rpmCompact(deltaRounded)) RPM"
         }
-        return "\(tempText) · base"
+        return L10n.fmt("chart.operating_point.base", tempText)
     }
 }
 

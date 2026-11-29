@@ -9,9 +9,9 @@ nonisolated enum FanMode: String, CaseIterable, Codable, Sendable, Identifiable 
 
     var title: String {
         switch self {
-        case .automatic: return "Automático"
-        case .smart: return "Inteligente"
-        case .manual: return "Personalizado"
+        case .automatic: return L10n.tr("mode.automatic")
+        case .smart: return L10n.tr("mode.smart")
+        case .manual: return L10n.tr("mode.manual")
         }
     }
 }
@@ -25,9 +25,9 @@ nonisolated enum SmartCurveProfile: String, CaseIterable, Codable, Sendable, Ide
 
     var title: String {
         switch self {
-        case .gentle: return "Suave"
-        case .balanced: return "Equilibrada"
-        case .aggressive: return "Agressiva"
+        case .gentle: return L10n.tr("profile.gentle")
+        case .balanced: return L10n.tr("profile.balanced")
+        case .aggressive: return L10n.tr("profile.aggressive")
         }
     }
 
@@ -138,14 +138,14 @@ nonisolated struct FanReading: Identifiable, Equatable, Sendable {
 
     static func labels(forIndex index: Int, totalCount: Int) -> (label: String, shortLabel: String) {
         if totalCount <= 1 {
-            return ("Ventoinha", "Fan")
+            return (L10n.tr("fan.single.label"), L10n.tr("fan.single.short"))
         }
         if totalCount == 2 {
             return index == 0
-                ? ("Ventoinha esquerda", "Esq")
-                : ("Ventoinha direita", "Dir")
+                ? (L10n.tr("fan.left.label"), L10n.tr("fan.left.short"))
+                : (L10n.tr("fan.right.label"), L10n.tr("fan.right.short"))
         }
-        return ("Ventoinha \(index + 1)", "F\(index + 1)")
+        return (L10n.fmt("fan.indexed.label", index + 1), "F\(index + 1)")
     }
 }
 
@@ -219,10 +219,10 @@ nonisolated struct ManualFanPreset: Identifiable, Equatable, Sendable {
         let maximum = upper
 
         return [
-            ManualFanPreset(id: "silence", title: "Silêncio", rpm: silence),
-            ManualFanPreset(id: "medium", title: "Médio", rpm: medium),
-            ManualFanPreset(id: "cool", title: "Frio", rpm: cool),
-            ManualFanPreset(id: "max", title: "Máx.", rpm: maximum)
+            ManualFanPreset(id: "silence", title: L10n.tr("preset.silence"), rpm: silence),
+            ManualFanPreset(id: "medium", title: L10n.tr("preset.medium"), rpm: medium),
+            ManualFanPreset(id: "cool", title: L10n.tr("preset.cool"), rpm: cool),
+            ManualFanPreset(id: "max", title: L10n.tr("preset.max"), rpm: maximum)
         ]
     }
 }
@@ -237,7 +237,7 @@ nonisolated enum AwakeDuration: String, CaseIterable, Codable, Sendable, Identif
 
     var title: String {
         switch self {
-        case .indefinite: return "Indefinido"
+        case .indefinite: return L10n.tr("awake.duration.indefinite")
         case .minutes30: return "30m"
         case .hours1: return "1h"
         case .hours2: return "2h"
@@ -260,7 +260,8 @@ nonisolated enum ColdBrewFormatter {
         let thousands = rounded / 1000
         let remainder = rounded % 1000
         if thousands > 0 {
-            return String(format: "%d.%03d", thousands, remainder)
+            let separator = L10n.tr("formatter.thousands_separator")
+            return "\(thousands)\(separator)" + String(format: "%03d", remainder)
         }
         return "\(rounded)"
     }
@@ -289,17 +290,17 @@ nonisolated enum ColdBrewFormatter {
 
     static func remainingDuration(_ remainingSeconds: TimeInterval?) -> String {
         guard let remainingSeconds else {
-            return "indefinido"
+            return L10n.tr("formatter.remaining.indefinite")
         }
         let totalSeconds = max(0, Int(remainingSeconds.rounded(.down)))
         if totalSeconds < 60 {
-            return "< 1m restante"
+            return L10n.tr("formatter.remaining.under_one_minute")
         }
         let hours = totalSeconds / 3600
         let minutes = (totalSeconds % 3600) / 60
         if hours > 0 {
-            return "\(hours)h \(minutes)m restantes"
+            return L10n.fmt("formatter.remaining.hours_minutes", hours, minutes)
         }
-        return "\(minutes)m restantes"
+        return L10n.fmt("formatter.remaining.minutes", minutes)
     }
 }

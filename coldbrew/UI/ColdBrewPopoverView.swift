@@ -146,7 +146,7 @@ struct ColdBrewPopoverView: View {
         return VStack(spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("CPU / SOC")
+                    Text(L10n.tr("popover.cpu_soc"))
                         .font(ColdBrewFont.sans(10, weight: .semibold))
                         .tracking(0.7)
                         .foregroundStyle(palette.textSecondary)
@@ -167,7 +167,7 @@ struct ColdBrewPopoverView: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text("ROTAÇÃO ATIVA")
+                    Text(L10n.tr("popover.active_rpm"))
                         .font(ColdBrewFont.sans(10, weight: .semibold))
                         .tracking(0.7)
                         .foregroundStyle(palette.textSecondary)
@@ -348,14 +348,14 @@ struct ColdBrewPopoverView: View {
 
     private var inlineStatusMessage: String? {
         if store.isAuthorizing {
-            return "Solicitando permissão de administrador…"
+            return L10n.tr("popover.auth_in_progress")
         }
         if store.safetyOverrideActive {
             let thresholdText = ColdBrewFormatter.temperatureWithUnit(
                 store.safetyThresholdC,
                 unit: store.temperatureUnit
             )
-            return "Proteção térmica: modo automático retomado acima de \(thresholdText)."
+            return L10n.fmt("popover.thermal_override", thresholdText)
         }
         return store.authErrorMessage
     }
@@ -375,14 +375,14 @@ struct ColdBrewPopoverView: View {
                     }
                     .frame(width: 22, height: 22)
 
-                    Text("Gerenciado pelo macOS")
+                    Text(L10n.tr("popover.auto.title"))
                         .font(ColdBrewFont.sans(12, weight: .semibold))
                         .foregroundStyle(palette.textPrimary)
                 }
 
                 Spacer()
 
-                Text("SMC padrão")
+                Text(L10n.tr("popover.auto.badge"))
                     .font(ColdBrewFont.mono(10, weight: .medium))
                     .foregroundStyle(palette.textMonoMuted)
                     .padding(.horizontal, 6)
@@ -397,7 +397,7 @@ struct ColdBrewPopoverView: View {
                     }
             }
 
-            Text("As ventoinhas seguem a curva original do sistema e mantêm rotação mínima até cargas mais pesadas.")
+            Text(L10n.tr("popover.auto.description"))
                 .font(ColdBrewFont.sans(12))
                 .foregroundStyle(palette.textSecondary)
                 .lineSpacing(3)
@@ -420,7 +420,7 @@ struct ColdBrewPopoverView: View {
                         Task { await store.selectFanMode(.smart) }
                     } label: {
                         HStack(spacing: 4) {
-                            Text("Usar Inteligente")
+                            Text(L10n.tr("popover.auto.cta"))
                                 .font(ColdBrewFont.sans(11, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
                             ChevronRightIcon(size: 10, color: palette.textPrimary)
@@ -440,7 +440,7 @@ struct ColdBrewPopoverView: View {
     private var smartModeWell: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Curva proativa")
+                Text(L10n.tr("popover.smart.title"))
                     .font(ColdBrewFont.sans(12, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
 
@@ -526,7 +526,12 @@ struct ColdBrewPopoverView: View {
 
                 Spacer()
 
-                Text("Início \(ColdBrewFormatter.temperatureWithUnit(store.smartProfile.startTemperatureC, unit: store.temperatureUnit))")
+                Text(
+                    L10n.fmt(
+                        "popover.smart.start_threshold",
+                        ColdBrewFormatter.temperatureWithUnit(store.smartProfile.startTemperatureC, unit: store.temperatureUnit)
+                    )
+                )
                     .font(ColdBrewFont.mono(11))
                     .foregroundStyle(palette.textSecondary)
                     .contentTransition(.numericText())
@@ -546,7 +551,7 @@ struct ColdBrewPopoverView: View {
 
         return VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Text("Rotação manual")
+                Text(L10n.tr("popover.manual.title"))
                     .font(ColdBrewFont.sans(12, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
 
@@ -561,7 +566,7 @@ struct ColdBrewPopoverView: View {
                                 CheckmarkIcon(size: 10)
                                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                             }
-                            Text("Sincronizadas")
+                            Text(L10n.tr("popover.manual.synced"))
                                 .font(ColdBrewFont.sans(11, weight: .medium))
                                 .foregroundStyle(store.fansSynchronized ? palette.textPrimary : palette.textSecondary)
                         }
@@ -712,13 +717,13 @@ struct ColdBrewPopoverView: View {
                 .frame(width: 28, height: 28)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Manter desperto")
+                    Text(L10n.tr("popover.awake.title"))
                         .font(ColdBrewFont.sans(13, weight: .semibold))
                         .foregroundStyle(palette.textPrimary)
 
                     if isActive {
                         HStack(spacing: 0) {
-                            Text("Ativo · ")
+                            Text(L10n.tr("popover.awake.active_prefix"))
                                 .font(ColdBrewFont.sans(11))
                                 .foregroundStyle(palette.textSecondary)
                             Text(store.awakeManager.formattedRemaining)
@@ -728,7 +733,7 @@ struct ColdBrewPopoverView: View {
                                 .animation(.easeOut(duration: 0.20), value: store.awakeManager.formattedRemaining)
                         }
                     } else {
-                        Text("Inativo · segue o repouso do macOS")
+                        Text(L10n.tr("popover.awake.inactive_subtitle"))
                             .font(ColdBrewFont.sans(11))
                             .foregroundStyle(palette.textSecondary)
                     }
@@ -793,7 +798,7 @@ struct ColdBrewPopoverView: View {
                         DisplayIcon(size: 14)
                             .frame(width: 28, height: 20)
 
-                        Text("Permitir escurecer display")
+                        Text(L10n.tr("popover.awake.allow_display_dim"))
                             .font(ColdBrewFont.sans(12))
                             .foregroundStyle(palette.textSecondary)
 
@@ -825,7 +830,7 @@ struct ColdBrewPopoverView: View {
     private var sensorsSection: some View {
         VStack(spacing: 7) {
             HStack {
-                Text("SENSORES")
+                Text(L10n.tr("popover.sensors.header"))
                     .font(ColdBrewFont.sans(11, weight: .semibold))
                     .tracking(0.44)
                     .foregroundStyle(palette.textSecondary)
@@ -837,7 +842,7 @@ struct ColdBrewPopoverView: View {
                     onOpenSensors?()
                 } label: {
                     HStack(spacing: 4) {
-                        Text("Ver todos (\(store.telemetry.totalSensorCount))")
+                        Text(L10n.fmt("popover.sensors.view_all", store.telemetry.totalSensorCount))
                             .font(ColdBrewFont.sans(11, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                         ChevronRightIcon(size: 10, color: palette.textSecondary)
@@ -909,7 +914,7 @@ struct ColdBrewPopoverView: View {
             } label: {
                 HStack(spacing: 6) {
                     PreferencesGearIcon(size: 13)
-                    Text("Preferências…")
+                    Text(L10n.tr("popover.footer.preferences"))
                         .font(ColdBrewFont.sans(11, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     keycap("⌘,")
@@ -921,7 +926,7 @@ struct ColdBrewPopoverView: View {
 
             Button(action: onQuit) {
                 HStack(spacing: 6) {
-                    Text("Sair")
+                    Text(L10n.tr("popover.footer.quit"))
                         .font(ColdBrewFont.sans(11, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                     keycap("⌘Q")

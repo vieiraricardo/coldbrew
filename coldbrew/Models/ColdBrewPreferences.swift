@@ -11,9 +11,9 @@ nonisolated enum AppAppearance: String, CaseIterable, Codable, Identifiable, Sen
 
     var title: String {
         switch self {
-        case .system: return "Sistema"
-        case .light: return "Claro"
-        case .dark: return "Escuro"
+        case .system: return L10n.tr("appearance.system")
+        case .light: return L10n.tr("appearance.light")
+        case .dark: return L10n.tr("appearance.dark")
         }
     }
 
@@ -36,19 +36,19 @@ nonisolated enum PreferencesTab: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .general: return "Geral"
-        case .smartCurve: return "Curva inteligente"
-        case .menuBar: return "Barra de menu"
-        case .awake: return "Manter desperto"
+        case .general: return L10n.tr("preferences.tab.general.title")
+        case .smartCurve: return L10n.tr("preferences.tab.smart_curve.title")
+        case .menuBar: return L10n.tr("preferences.tab.menu_bar.title")
+        case .awake: return L10n.tr("preferences.tab.awake.title")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .general: return "Inicialização, leitura de sensores e proteção térmica"
-        case .smartCurve: return "Perfil padrão, visualização da curva e sensibilidade das ventoinhas"
-        case .menuBar: return "Informações exibidas ao lado do ícone na barra superior"
-        case .awake: return "Duração padrão e comportamento do display ao manter o Mac ativo"
+        case .general: return L10n.tr("preferences.tab.general.subtitle")
+        case .smartCurve: return L10n.tr("preferences.tab.smart_curve.subtitle")
+        case .menuBar: return L10n.tr("preferences.tab.menu_bar.subtitle")
+        case .awake: return L10n.tr("preferences.tab.awake.subtitle")
         }
     }
 }
@@ -63,7 +63,7 @@ nonisolated enum ReferenceThermalSensor: String, CaseIterable, Codable, Identifi
     var title: String {
         switch self {
         case .cpuCoreAverage: return "CPU Core Average"
-        case .maxCpuGpu: return "CPU / GPU (máximo)"
+        case .maxCpuGpu: return L10n.tr("sensor.ref.max_cpu_gpu")
         case .gpuClusterAverage: return "GPU Cluster Average"
         }
     }
@@ -77,8 +77,8 @@ nonisolated enum SmartIdleBehavior: String, CaseIterable, Codable, Identifiable,
 
     var title: String {
         switch self {
-        case .minimumRPM: return "Rotação mínima"
-        case .macOSAutomatic: return "Controle do macOS"
+        case .minimumRPM: return L10n.tr("smart_idle.minimum_rpm")
+        case .macOSAutomatic: return L10n.tr("smart_idle.macos_automatic")
         }
     }
 }
@@ -91,8 +91,8 @@ nonisolated enum MenuBarRPMFormat: String, CaseIterable, Codable, Identifiable, 
 
     var title: String {
         switch self {
-        case .compact: return "Compacto"
-        case .full: return "Completo"
+        case .compact: return L10n.tr("menu_bar.rpm_format.compact")
+        case .full: return L10n.tr("menu_bar.rpm_format.full")
         }
     }
 }

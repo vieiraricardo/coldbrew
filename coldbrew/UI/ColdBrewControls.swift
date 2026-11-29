@@ -284,9 +284,9 @@ struct ColdBrewShortcutRecorderButton: View {
 
     private var displayText: String {
         if isRecording {
-            return "Pressione atalho…"
+            return L10n.tr("shortcut.recording")
         }
-        return shortcut?.displayString ?? "Desativado"
+        return shortcut?.displayString ?? L10n.tr("shortcut.disabled")
     }
 
     private func startRecording() {

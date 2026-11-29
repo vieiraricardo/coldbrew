@@ -577,6 +577,6 @@ nonisolated final class SMCClient {
                 }
             }
         }
-        return "SSD Interno"
+        return L10n.tr("sensor.internal_ssd")
     }
 }
