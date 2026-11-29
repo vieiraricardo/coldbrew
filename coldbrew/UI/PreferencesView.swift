@@ -102,7 +102,7 @@ struct ColdBrewPreferencesView: View {
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .strokeBorder(palette.badgeBorder, lineWidth: 1)
                         }
-                    ColdBrewSwirlIcon(size: 13)
+                    ColdBrewLogoIcon(size: 13, style: .sidebar)
                 }
                 .frame(width: 22, height: 22)
 

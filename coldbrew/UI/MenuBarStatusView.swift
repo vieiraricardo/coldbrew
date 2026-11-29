@@ -11,12 +11,7 @@ struct MenuBarStatusView: View {
         let palette = ColdBrewTheme.palette(for: colorScheme)
 
         HStack(spacing: 6) {
-            ColdBrewSwirlIcon(
-                size: 13,
-                uniformBlades: true,
-                primaryColor: palette.swirlPrimary,
-                bladeColor: palette.swirlBlade
-            )
+            ColdBrewLogoIcon(size: 13, style: .menuBar)
 
             if store.preferences.showMenuBarTemperature {
                 Text(store.statusBarTempText)

@@ -711,6 +711,9 @@ struct ColdBrewTests {
         #expect(ColdBrewPalette.light.accentCurve == Color(hex: 0x1B222C))
         #expect(ColdBrewPalette.light.accentBrew == Color(hex: 0x9A6B3F))
         #expect(ColdBrewPalette.light.sliderThumbFill == .white)
+        #expect(ColdBrewPalette.light.brandPrimary == Color(hex: 0x11161F))
+        #expect(ColdBrewPalette.light.brandOutline == Color(hex: 0x1B222C))
+        #expect(ColdBrewPalette.light.brandSecondary == Color(hex: 0x525D6E))
 
         #expect(ColdBrewPalette.dark.bgBase == Color(hex: 0x0B0D10))
         #expect(ColdBrewPalette.dark.surfaceGlass == Color(red: 18 / 255, green: 22 / 255, blue: 29 / 255, opacity: 0.46))
@@ -718,6 +721,88 @@ struct ColdBrewTests {
         #expect(ColdBrewPalette.dark.textPrimary == Color(hex: 0xF2F4F7))
         #expect(ColdBrewPalette.dark.accentCurve == Color(hex: 0xE8ECF2))
         #expect(ColdBrewPalette.dark.accentBrew == Color(hex: 0xD8C3A5))
+        #expect(ColdBrewPalette.dark.brandPrimary == Color(hex: 0xF2F4F7))
+        #expect(ColdBrewPalette.dark.brandOutline == Color(hex: 0xE2E8F0))
+        #expect(ColdBrewPalette.dark.brandSecondary == Color(hex: 0xB8C0CC))
+    }
+
+    @Test @MainActor func coldBrewLogoIconsMatchPaperGeometryAndRenderCleanly() throws {
+        #expect(!ColdBrewLogoStyle.header.isCompact)
+        #expect(ColdBrewLogoStyle.header.strokeWidth == 1.3)
+        #expect(!ColdBrewLogoStyle.header.usesUniformCubes)
+
+        #expect(ColdBrewLogoStyle.sidebar.isCompact)
+        #expect(ColdBrewLogoStyle.sidebar.strokeWidth == 1.35)
+        #expect(!ColdBrewLogoStyle.sidebar.usesUniformCubes)
+
+        #expect(ColdBrewLogoStyle.menuBar.isCompact)
+        #expect(ColdBrewLogoStyle.menuBar.strokeWidth == 1.35)
+        #expect(ColdBrewLogoStyle.menuBar.usesUniformCubes)
+
+        let canvasBounds = CGRect(x: 0, y: 0, width: 16, height: 16)
+        let paths = [
+            ColdBrewLogoIcon.strawPath(),
+            ColdBrewLogoIcon.cupPath(),
+            ColdBrewLogoIcon.upperIceCubePath(compact: false),
+            ColdBrewLogoIcon.upperIceCubePath(compact: true),
+            ColdBrewLogoIcon.lowerIceCubePath(compact: false),
+            ColdBrewLogoIcon.lowerIceCubePath(compact: true)
+        ]
+        for path in paths {
+            #expect(!path.isEmpty)
+            #expect(canvasBounds.contains(path.boundingRect))
+        }
+
+        let outputDir = ProcessInfo.processInfo.environment["COLDBREW_SNAPSHOT_DIR"]
+
+        let comparisonView = VStack(spacing: 16) {
+            ForEach([ColorScheme.dark, ColorScheme.light], id: \.self) { scheme in
+                let palette = ColdBrewTheme.palette(for: scheme)
+                HStack(spacing: 18) {
+                    ColdBrewLogoIcon(size: 13, style: .menuBar)
+                    ColdBrewLogoIcon(size: 32, style: .menuBar)
+                    ColdBrewLogoIcon(size: 16, style: .header)
+                    ColdBrewLogoIcon(size: 32, style: .header)
+                    ColdBrewLogoIcon(size: 13, style: .sidebar)
+                    ColdBrewLogoIcon(size: 32, style: .sidebar)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.bgBase))
+                .environment(\.colorScheme, scheme)
+            }
+        }
+        .padding(16)
+        .background(Color(hex: 0x20242B))
+
+        try Self.assertAndOptionallyWriteSnapshot(
+            view: comparisonView,
+            fileName: "logo-icons-comparison.png",
+            outputDir: outputDir
+        )
+
+        let awakeBackend = MockPowerAssertionBackend()
+        let menuBarStore = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            awakeManager: AwakeManager(backend: awakeBackend, startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 68, rpm: 3120),
+            autoStartPolling: false
+        )
+
+        for (scheme, name) in [(ColorScheme.dark, "menubar-dark.png"), (.light, "menubar-light.png")] {
+            let palette = ColdBrewTheme.palette(for: scheme)
+            let pill = MenuBarStatusView(store: menuBarStore, isPopoverOpen: true, previewAwakeDot: true)
+                .environment(\.colorScheme, scheme)
+                .padding(10)
+                .background(palette.bgBase)
+
+            try Self.assertAndOptionallyWriteSnapshot(
+                view: pill,
+                fileName: name,
+                outputDir: outputDir
+            )
+        }
     }
 
     @Test @MainActor func appBundleIncludesCompiledAppIcon() {

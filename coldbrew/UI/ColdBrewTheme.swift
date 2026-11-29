@@ -99,9 +99,9 @@ nonisolated struct ColdBrewPalette: Sendable {
     let menuBarActivePillFill: Color
     let menuBarActivePillBorder: Color
 
-    let swirlPrimary: Color
-    let swirlBlade: Color
-    let swirlSecondaryBlade: Color
+    let brandPrimary: Color
+    let brandOutline: Color
+    let brandSecondary: Color
     let slidersKnobCenter: Color
 
     let windowControlPrimaryFill: Color
@@ -195,9 +195,9 @@ nonisolated struct ColdBrewPalette: Sendable {
         menuBarPreviewBorder: Color.white.opacity(0.08),
         menuBarActivePillFill: Color.white.opacity(0.13),
         menuBarActivePillBorder: Color.white.opacity(0.12),
-        swirlPrimary: Color(hex: 0xF2F4F7),
-        swirlBlade: Color(hex: 0xE2E8F0),
-        swirlSecondaryBlade: Color(hex: 0xB8C0CC),
+        brandPrimary: Color(hex: 0xF2F4F7),
+        brandOutline: Color(hex: 0xE2E8F0),
+        brandSecondary: Color(hex: 0xB8C0CC),
         slidersKnobCenter: Color(hex: 0x12161D),
         windowControlPrimaryFill: Color.white.opacity(0.18),
         windowControlPrimaryBorder: Color.white.opacity(0.10),
@@ -291,9 +291,9 @@ nonisolated struct ColdBrewPalette: Sendable {
         menuBarPreviewBorder: Color(hex: 0x0F172A, opacity: 0.10),
         menuBarActivePillFill: Color(hex: 0x0F172A, opacity: 0.08),
         menuBarActivePillBorder: Color(hex: 0x0F172A, opacity: 0.10),
-        swirlPrimary: Color(hex: 0x11161F),
-        swirlBlade: Color(hex: 0x1B222C),
-        swirlSecondaryBlade: Color(hex: 0x525D6E),
+        brandPrimary: Color(hex: 0x11161F),
+        brandOutline: Color(hex: 0x1B222C),
+        brandSecondary: Color(hex: 0x525D6E),
         slidersKnobCenter: Color(hex: 0xF4F7FA),
         windowControlPrimaryFill: Color(hex: 0x0F172A, opacity: 0.20),
         windowControlPrimaryBorder: Color(hex: 0x0F172A, opacity: 0.10),

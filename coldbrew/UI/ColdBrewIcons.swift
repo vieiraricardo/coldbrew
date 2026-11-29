@@ -1,71 +1,137 @@
 import SwiftUI
 
-struct ColdBrewSwirlIcon: View {
+nonisolated enum ColdBrewLogoStyle: Sendable {
+    case header
+    case sidebar
+    case menuBar
+
+    var isCompact: Bool {
+        switch self {
+        case .header: return false
+        case .sidebar, .menuBar: return true
+        }
+    }
+
+    var strokeWidth: CGFloat {
+        isCompact ? 1.35 : 1.3
+    }
+
+    var usesUniformCubes: Bool {
+        self == .menuBar
+    }
+}
+
+struct ColdBrewLogoIcon: View {
     var size: CGFloat = 16
-    var uniformBlades: Bool = false
+    var style: ColdBrewLogoStyle = .header
     var primaryColor: Color? = nil
-    var bladeColor: Color? = nil
-    var secondaryBladeColor: Color? = nil
+    var outlineColor: Color? = nil
+    var secondaryCubeColor: Color? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ColdBrewTheme.palette(for: colorScheme)
-        let resolvedPrimary = primaryColor ?? palette.swirlPrimary
-        let resolvedBlade = bladeColor ?? palette.swirlBlade
-        let resolvedSecondaryBlade = secondaryBladeColor ?? palette.swirlSecondaryBlade
+        let resolvedPrimary = primaryColor ?? palette.brandPrimary
+        let resolvedOutline = outlineColor ?? palette.brandOutline
+        let resolvedSecondaryCube = secondaryCubeColor ?? palette.brandSecondary
+        let resolvedLowerCube = style.usesUniformCubes ? resolvedPrimary : resolvedSecondaryCube
 
         Canvas { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 16.0
             let scale = CGAffineTransform(scaleX: s, y: s)
 
-            let dotRect = CGRect(x: 8 - 1.8, y: 8 - 1.8, width: 3.6, height: 3.6).applying(scale)
-            context.fill(Path(ellipseIn: dotRect), with: .color(resolvedPrimary))
+            let strawStyle = StrokeStyle(lineWidth: style.strokeWidth * s, lineCap: .round)
+            context.stroke(Self.strawPath().applying(scale), with: .color(resolvedPrimary), style: strawStyle)
 
-            let strokeWidth = (uniformBlades ? 1.35 : 1.4) * s
-            let style = StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round)
+            let cupStyle = StrokeStyle(lineWidth: style.strokeWidth * s, lineCap: .round, lineJoin: .round)
+            context.stroke(Self.cupPath().applying(scale), with: .color(resolvedOutline), style: cupStyle)
 
-            var blade1 = Path()
-            if uniformBlades {
-                blade1.move(to: CGPoint(x: 8, y: 2.2))
-                blade1.addCurve(to: CGPoint(x: 10.2, y: 4.9), control1: CGPoint(x: 9.6, y: 2.2), control2: CGPoint(x: 10.6, y: 3.4))
-                blade1.addCurve(to: CGPoint(x: 8.4, y: 6.5), control1: CGPoint(x: 9.9, y: 5.9), control2: CGPoint(x: 9.0, y: 6.3))
-            } else {
-                blade1.move(to: CGPoint(x: 8, y: 2))
-                blade1.addCurve(to: CGPoint(x: 10.5, y: 5), control1: CGPoint(x: 9.8, y: 2), control2: CGPoint(x: 11.0, y: 3.3))
-                blade1.addCurve(to: CGPoint(x: 8.4, y: 6.7), control1: CGPoint(x: 10.1, y: 6.1), control2: CGPoint(x: 9.1, y: 6.5))
-            }
-            context.stroke(blade1.applying(scale), with: .color(resolvedBlade), style: style)
-
-            var blade2 = Path()
-            if uniformBlades {
-                blade2.move(to: CGPoint(x: 13, y: 10.9))
-                blade2.addCurve(to: CGPoint(x: 9.5, y: 11.5), control1: CGPoint(x: 12.2, y: 12.3), control2: CGPoint(x: 10.7, y: 12.6))
-                blade2.addCurve(to: CGPoint(x: 9.0, y: 9.2), control1: CGPoint(x: 8.8, y: 10.8), control2: CGPoint(x: 8.9, y: 9.8))
-            } else {
-                blade2.move(to: CGPoint(x: 13.2, y: 11))
-                blade2.addCurve(to: CGPoint(x: 9.4, y: 11.7), control1: CGPoint(x: 12.3, y: 12.6), control2: CGPoint(x: 10.6, y: 12.9))
-                blade2.addCurve(to: CGPoint(x: 8.9, y: 9.2), control1: CGPoint(x: 8.6, y: 10.9), control2: CGPoint(x: 8.7, y: 9.9))
-            }
-            context.stroke(
-                blade2.applying(scale),
-                with: .color(uniformBlades ? resolvedBlade : resolvedSecondaryBlade),
-                style: style
-            )
-
-            var blade3 = Path()
-            if uniformBlades {
-                blade3.move(to: CGPoint(x: 3, y: 10.9))
-                blade3.addCurve(to: CGPoint(x: 4.2, y: 7.5), control1: CGPoint(x: 2.2, y: 9.5), control2: CGPoint(x: 2.7, y: 8.0))
-                blade3.addCurve(to: CGPoint(x: 6.5, y: 8.2), control1: CGPoint(x: 5.1, y: 7.2), control2: CGPoint(x: 6.0, y: 7.8))
-            } else {
-                blade3.move(to: CGPoint(x: 2.8, y: 11))
-                blade3.addCurve(to: CGPoint(x: 4.1, y: 7.3), control1: CGPoint(x: 1.9, y: 9.4), control2: CGPoint(x: 2.5, y: 7.8))
-                blade3.addCurve(to: CGPoint(x: 6.5, y: 8.1), control1: CGPoint(x: 5.1, y: 7.0), control2: CGPoint(x: 6.0, y: 7.7))
-            }
-            context.stroke(blade3.applying(scale), with: .color(resolvedBlade), style: style)
+            context.fill(Self.upperIceCubePath(compact: style.isCompact).applying(scale), with: .color(resolvedPrimary))
+            context.fill(Self.lowerIceCubePath(compact: style.isCompact).applying(scale), with: .color(resolvedLowerCube))
         }
         .frame(width: size, height: size)
+    }
+
+    nonisolated static func strawPath() -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 11.55, y: 1.4))
+        path.addLine(to: CGPoint(x: 9.95, y: 6.8))
+        return path
+    }
+
+    nonisolated static func cupPath() -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 3.6, y: 4.8))
+        path.addLine(to: CGPoint(x: 12.2, y: 4.8))
+        path.addLine(to: CGPoint(x: 11.3, y: 13.1))
+        path.addCurve(
+            to: CGPoint(x: 9.85, y: 14.4),
+            control1: CGPoint(x: 11.2, y: 13.85),
+            control2: CGPoint(x: 10.6, y: 14.4)
+        )
+        path.addLine(to: CGPoint(x: 5.95, y: 14.4))
+        path.addCurve(
+            to: CGPoint(x: 4.5, y: 13.1),
+            control1: CGPoint(x: 5.2, y: 14.4),
+            control2: CGPoint(x: 4.6, y: 13.85)
+        )
+        path.closeSubpath()
+        return path
+    }
+
+    nonisolated static func upperIceCubePath(compact: Bool) -> Path {
+        var path = Path()
+        if compact {
+            path.move(to: CGPoint(x: 5.82, y: 6.99))
+            path.addLine(to: CGPoint(x: 7.10, y: 6.71))
+            path.addQuadCurve(to: CGPoint(x: 7.71, y: 7.12), control: CGPoint(x: 7.61, y: 6.61))
+            path.addLine(to: CGPoint(x: 7.99, y: 8.40))
+            path.addQuadCurve(to: CGPoint(x: 7.58, y: 9.01), control: CGPoint(x: 8.09, y: 8.91))
+            path.addLine(to: CGPoint(x: 6.30, y: 9.29))
+            path.addQuadCurve(to: CGPoint(x: 5.69, y: 8.88), control: CGPoint(x: 5.79, y: 9.39))
+            path.addLine(to: CGPoint(x: 5.41, y: 7.60))
+            path.addQuadCurve(to: CGPoint(x: 5.82, y: 6.99), control: CGPoint(x: 5.31, y: 7.09))
+        } else {
+            path.move(to: CGPoint(x: 5.92, y: 7.03))
+            path.addLine(to: CGPoint(x: 7.11, y: 6.77))
+            path.addQuadCurve(to: CGPoint(x: 7.72, y: 7.17), control: CGPoint(x: 7.62, y: 6.67))
+            path.addLine(to: CGPoint(x: 7.98, y: 8.36))
+            path.addQuadCurve(to: CGPoint(x: 7.58, y: 8.97), control: CGPoint(x: 8.08, y: 8.87))
+            path.addLine(to: CGPoint(x: 6.39, y: 9.23))
+            path.addQuadCurve(to: CGPoint(x: 5.78, y: 8.83), control: CGPoint(x: 5.88, y: 9.33))
+            path.addLine(to: CGPoint(x: 5.52, y: 7.64))
+            path.addQuadCurve(to: CGPoint(x: 5.92, y: 7.03), control: CGPoint(x: 5.42, y: 7.13))
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    nonisolated static func lowerIceCubePath(compact: Bool) -> Path {
+        var path = Path()
+        if compact {
+            path.move(to: CGPoint(x: 8.48, y: 9.98))
+            path.addLine(to: CGPoint(x: 9.74, y: 10.28))
+            path.addQuadCurve(to: CGPoint(x: 10.12, y: 10.88), control: CGPoint(x: 10.23, y: 10.39))
+            path.addLine(to: CGPoint(x: 9.82, y: 12.14))
+            path.addQuadCurve(to: CGPoint(x: 9.22, y: 12.52), control: CGPoint(x: 9.71, y: 12.63))
+            path.addLine(to: CGPoint(x: 7.96, y: 12.22))
+            path.addQuadCurve(to: CGPoint(x: 7.58, y: 11.62), control: CGPoint(x: 7.47, y: 12.11))
+            path.addLine(to: CGPoint(x: 7.88, y: 10.36))
+            path.addQuadCurve(to: CGPoint(x: 8.48, y: 9.98), control: CGPoint(x: 7.99, y: 9.87))
+        } else {
+            path.move(to: CGPoint(x: 8.53, y: 10.04))
+            path.addLine(to: CGPoint(x: 9.70, y: 10.33))
+            path.addQuadCurve(to: CGPoint(x: 10.06, y: 10.93), control: CGPoint(x: 10.18, y: 10.45))
+            path.addLine(to: CGPoint(x: 9.77, y: 12.10))
+            path.addQuadCurve(to: CGPoint(x: 9.17, y: 12.46), control: CGPoint(x: 9.65, y: 12.58))
+            path.addLine(to: CGPoint(x: 8.00, y: 12.17))
+            path.addQuadCurve(to: CGPoint(x: 7.64, y: 11.57), control: CGPoint(x: 7.52, y: 12.05))
+            path.addLine(to: CGPoint(x: 7.93, y: 10.40))
+            path.addQuadCurve(to: CGPoint(x: 8.53, y: 10.04), control: CGPoint(x: 8.05, y: 9.92))
+        }
+        path.closeSubpath()
+        return path
     }
 }
 

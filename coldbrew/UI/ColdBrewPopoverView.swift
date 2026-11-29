@@ -109,7 +109,7 @@ struct ColdBrewPopoverView: View {
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .strokeBorder(palette.badgeBorder, lineWidth: 1)
                         }
-                    ColdBrewSwirlIcon(size: 16)
+                    ColdBrewLogoIcon(size: 16, style: .header)
                 }
                 .frame(width: 28, height: 28)
 
