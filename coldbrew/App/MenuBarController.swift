@@ -1,16 +1,23 @@
 import AppKit
+import Observation
 import QuartzCore
 import SwiftUI
-
-private final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-}
 
 private final class ColdBrewFloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+}
+
+private struct PopoverLayoutSignature: Equatable {
+    let activePopoverPage: PopoverPage
+    let fanMode: FanMode
+    let isAwakeActive: Bool
+    let fanCount: Int
+    let previewSensorCount: Int
+    let totalSensorCount: Int
+    let authErrorMessage: String?
+    let isAuthorizing: Bool
+    let safetyOverrideActive: Bool
 }
 
 @MainActor
@@ -20,19 +27,28 @@ final class MenuBarController: NSObject {
     private let preferencesWindowController: PreferencesWindowController
     private let onQuitRequested: (() -> Void)?
     private let statusItem: NSStatusItem
-    private let statusHostingView: PassthroughHostingView<MenuBarStatusView>
     private let popoverPanel: ColdBrewFloatingPanel
     private let popoverHostingController: NSHostingController<AnyView>
 
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
     private var localKeyMonitor: Any?
-    private var frameObserver: NSObjectProtocol?
-    private var observationTask: Task<Void, Never>?
     private var isPopoverOpen = false
+    private var isPopoverContentMounted = false
+    private var isObservationActive = false
+    private var isObservationRefreshScheduled = false
+    private var observationGeneration: UInt64 = 0
+    private var lastMenuBarState: MenuBarRenderState?
+    private var lastPopoverLayoutSignature: PopoverLayoutSignature?
     private var presentationToken = 0
     private var didRemoveStatusItem = false
     private var targetPanelFrame: NSRect = .zero
+
+    private(set) var statusBarRenderCountForTesting = 0
+
+    var isPopoverContentMountedForTesting: Bool {
+        isPopoverContentMounted
+    }
 
     init(
         store: ColdBrewStore,
@@ -44,9 +60,6 @@ final class MenuBarController: NSObject {
         self.preferencesWindowController = PreferencesWindowController(store: store)
         self.onQuitRequested = onQuitRequested
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.statusHostingView = PassthroughHostingView(
-            rootView: MenuBarStatusView(store: store, isPopoverOpen: false)
-        )
 
         self.popoverPanel = ColdBrewFloatingPanel(
             contentRect: NSRect(x: 0, y: 0, width: ColdBrewTheme.popoverWidth, height: 622),
@@ -58,21 +71,6 @@ final class MenuBarController: NSObject {
 
         super.init()
 
-        popoverHostingController.rootView = AnyView(
-            ColdBrewPopoverView(
-                store: store,
-                onOpenPreferences: { [weak self] in
-                    self?.openPreferences()
-                },
-                onLayoutChange: { [weak self] in
-                    self?.scheduleAnimatedPanelResize()
-                },
-                onQuit: { [weak self] in
-                    self?.quitApplication()
-                }
-            )
-        )
-
         store.onShortcutsChanged = { [weak self] in
             self?.registerGlobalHotKeys()
         }
@@ -83,24 +81,22 @@ final class MenuBarController: NSObject {
         configureStatusButton()
         configurePopoverPanel()
         registerGlobalHotKeys()
-        observeUIState()
+        startObservingUIState()
     }
 
     func prepareForTermination() {
-        observationTask?.cancel()
-        observationTask = nil
+        isObservationActive = false
+        isObservationRefreshScheduled = false
+        observationGeneration &+= 1
         hotKeyBackend.unregisterAll()
         preferencesWindowController.close()
         removeEventMonitors()
-        if let frameObserver {
-            NotificationCenter.default.removeObserver(frameObserver)
-            self.frameObserver = nil
-        }
         presentationToken &+= 1
         isPopoverOpen = false
         targetPanelFrame = .zero
         popoverPanel.orderOut(nil)
         popoverPanel.close()
+        unmountPopoverContent()
         if !didRemoveStatusItem {
             didRemoveStatusItem = true
             NSStatusBar.system.removeStatusItem(statusItem)
@@ -118,19 +114,25 @@ final class MenuBarController: NSObject {
         }
     }
 
+    func openPopoverForTesting() {
+        openPopover()
+    }
+
+    func closePopoverForTesting(animated: Bool = false) {
+        closePopover(animated: animated)
+    }
+
     // MARK: - Setup
 
     private func configureStatusButton() {
         guard let button = statusItem.button else { return }
         button.title = ""
         button.image = nil
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleNone
         button.target = self
         button.action = #selector(handleStatusBarClick)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-
-        statusHostingView.translatesAutoresizingMaskIntoConstraints = true
-        button.addSubview(statusHostingView)
-        updateStatusItemLayout()
     }
 
     private func configurePopoverPanel() {
@@ -149,37 +151,108 @@ final class MenuBarController: NSObject {
         popoverHostingController.view.layer?.backgroundColor = NSColor.clear.cgColor
     }
 
-    private func observeUIState() {
-        observationTask = Task { [weak self] in
-            var lastSnapshot = ""
-            while !Task.isCancelled {
-                guard let self else { break }
-                let prefs = self.store.preferences
-                let signature = "\(self.store.statusBarTempText)|\(self.store.statusBarRPMText)|\(self.store.awakeManager.isActive)|\(self.store.fanMode.rawValue)|\(self.store.activePopoverPage.rawValue)|\(self.store.temperatureUnit.rawValue)|\(self.store.telemetry.fans.count)|\(self.store.telemetry.previewSensors.count)|\(self.store.telemetry.totalSensorCount)|\(self.store.authErrorMessage ?? "")|\(self.store.isAuthorizing)|\(self.store.safetyOverrideActive)|\(prefs.showMenuBarTemperature)|\(prefs.showMenuBarRPM)|\(prefs.showMenuBarAwakeDot)|\(prefs.menuBarRPMFormat.rawValue)|\(prefs.referenceSensor.rawValue)|\(prefs.safetyThresholdC)|\(prefs.appearance.rawValue)"
-                if signature != lastSnapshot {
-                    lastSnapshot = signature
-                    self.updateStatusItemLayout()
-                    if self.isPopoverOpen {
-                        self.resizeAndRepositionPanel(animated: true)
-                    }
-                } else if self.isPopoverOpen {
-                    self.syncPanelHeightIfNeeded()
-                }
-                try? await Task.sleep(for: .milliseconds(120))
+    private func startObservingUIState() {
+        isObservationActive = true
+        refreshObservedUIState()
+    }
+
+    private func currentPopoverLayoutSignature() -> PopoverLayoutSignature {
+        PopoverLayoutSignature(
+            activePopoverPage: store.activePopoverPage,
+            fanMode: store.fanMode,
+            isAwakeActive: store.awakeManager.isActive,
+            fanCount: store.telemetry.fans.count,
+            previewSensorCount: store.telemetry.previewSensors.count,
+            totalSensorCount: store.telemetry.totalSensorCount,
+            authErrorMessage: store.authErrorMessage,
+            isAuthorizing: store.isAuthorizing,
+            safetyOverrideActive: store.safetyOverrideActive
+        )
+    }
+
+    private func refreshObservedUIState() {
+        guard isObservationActive, !didRemoveStatusItem else { return }
+        isObservationRefreshScheduled = false
+        observationGeneration &+= 1
+        let generation = observationGeneration
+
+        var capturedMenuBarState: MenuBarRenderState?
+        var capturedPopoverSignature: PopoverLayoutSignature?
+
+        withObservationTracking {
+            let prefs = store.preferences
+            capturedMenuBarState = MenuBarRenderState(
+                tempText: prefs.showMenuBarTemperature ? store.statusBarTempText : nil,
+                rpmText: prefs.showMenuBarRPM ? store.statusBarRPMText : nil,
+                showsAwakeDot: prefs.showMenuBarAwakeDot && store.awakeManager.isActive,
+                isPopoverOpen: isPopoverOpen
+            )
+            if isPopoverOpen {
+                capturedPopoverSignature = currentPopoverLayoutSignature()
             }
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.scheduleObservedUIRefresh(generation: generation)
+            }
+        }
+
+        if let menuBarState = capturedMenuBarState, menuBarState != lastMenuBarState {
+            lastMenuBarState = menuBarState
+            let image = MenuBarStatusItemRenderer.makeImage(for: menuBarState)
+            statusItem.button?.image = image
+            statusBarRenderCountForTesting += 1
+            if abs(statusItem.length - image.size.width) > 0.5 {
+                statusItem.length = image.size.width
+            }
+        }
+
+        if let popoverSig = capturedPopoverSignature {
+            if popoverSig != lastPopoverLayoutSignature {
+                lastPopoverLayoutSignature = popoverSig
+                scheduleAnimatedPanelResize()
+            }
+        } else {
+            lastPopoverLayoutSignature = nil
         }
     }
 
-    private func updateStatusItemLayout() {
-        statusHostingView.rootView = MenuBarStatusView(store: store, isPopoverOpen: isPopoverOpen)
-        let fittingSize = statusHostingView.fittingSize
-        let width = max(fittingSize.width, 44)
-        statusItem.length = width
-
-        if let button = statusItem.button {
-            let yOffset = max((button.bounds.height - fittingSize.height) / 2.0, 0)
-            statusHostingView.frame = NSRect(x: 0, y: yOffset, width: width, height: fittingSize.height)
+    private func scheduleObservedUIRefresh(generation: UInt64) {
+        guard isObservationActive,
+              !didRemoveStatusItem,
+              generation == observationGeneration,
+              !isObservationRefreshScheduled else {
+            return
         }
+        isObservationRefreshScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, generation == self.observationGeneration else { return }
+            self.refreshObservedUIState()
+        }
+    }
+
+    private func mountPopoverContentIfNeeded() {
+        guard !isPopoverContentMounted else { return }
+        isPopoverContentMounted = true
+        popoverHostingController.rootView = AnyView(
+            ColdBrewPopoverView(
+                store: store,
+                onOpenPreferences: { [weak self] in
+                    self?.openPreferences()
+                },
+                onLayoutChange: { [weak self] in
+                    self?.scheduleAnimatedPanelResize()
+                },
+                onQuit: { [weak self] in
+                    self?.quitApplication()
+                }
+            )
+        )
+    }
+
+    private func unmountPopoverContent() {
+        guard isPopoverContentMounted else { return }
+        isPopoverContentMounted = false
+        popoverHostingController.rootView = AnyView(EmptyView())
     }
 
     // MARK: - Popover Presentation
@@ -196,7 +269,9 @@ final class MenuBarController: NSObject {
         guard !didRemoveStatusItem else { return }
         isPopoverOpen = true
         presentationToken &+= 1
-        updateStatusItemLayout()
+        mountPopoverContentIfNeeded()
+        lastPopoverLayoutSignature = currentPopoverLayoutSignature()
+        refreshObservedUIState()
 
         guard let targetFrame = computePanelFrame() else { return }
         targetPanelFrame = targetFrame
@@ -224,13 +299,14 @@ final class MenuBarController: NSObject {
         presentationToken &+= 1
         let token = presentationToken
         removeEventMonitors()
-        updateStatusItemLayout()
+        refreshObservedUIState()
 
         guard animated else {
             popoverPanel.orderOut(nil)
             popoverPanel.alphaValue = 1.0
             targetPanelFrame = .zero
             store.returnToOverview()
+            unmountPopoverContent()
             return
         }
 
@@ -243,11 +319,12 @@ final class MenuBarController: NSObject {
             popoverPanel.animator().setFrame(closingFrame, display: true)
         } completionHandler: { [weak self] in
             DispatchQueue.main.async {
-                guard let self, self.presentationToken == token else { return }
+                guard let self, self.presentationToken == token, !self.isPopoverOpen else { return }
                 self.popoverPanel.orderOut(nil)
                 self.popoverPanel.alphaValue = 1.0
                 self.targetPanelFrame = .zero
                 self.store.returnToOverview()
+                self.unmountPopoverContent()
             }
         }
     }
@@ -282,13 +359,6 @@ final class MenuBarController: NSObject {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isPopoverOpen else { return }
             self.resizeAndRepositionPanel(animated: true)
-        }
-    }
-
-    private func syncPanelHeightIfNeeded() {
-        guard let targetFrame = computePanelFrame() else { return }
-        if frameDiffersSignificantly(targetFrame, from: targetPanelFrame) {
-            resizeAndRepositionPanel(animated: true, precomputedFrame: targetFrame)
         }
     }
 
@@ -372,7 +442,7 @@ final class MenuBarController: NSObject {
         let appearance = store.preferences.appearance
         popoverPanel.appearance = appearance.nsAppearance
         preferencesWindowController.applyAppearance(appearance)
-        updateStatusItemLayout()
+        statusItem.button?.needsDisplay = true
     }
 
     private func registerGlobalHotKeys() {

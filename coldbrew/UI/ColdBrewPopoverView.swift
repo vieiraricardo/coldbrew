@@ -9,7 +9,6 @@ struct ColdBrewPopoverView: View {
     var useLiveGlassBackdrop: Bool = true
 
     @Environment(\.colorScheme) private var colorScheme
-    @Namespace private var controlNamespace
 
     private var palette: ColdBrewPalette {
         ColdBrewTheme.palette(for: colorScheme)
@@ -21,12 +20,13 @@ struct ColdBrewPopoverView: View {
                 switch store.activePopoverPage {
                 case .overview:
                     VStack(spacing: 0) {
-                        headerSection
-                        heroTelemetrySection
-                        fanModeSelectorSection
-                        modeDetailSection
-                        awakeSection
-                        sensorsSection
+                        PopoverHeaderView(hardwareModelName: store.hardwareModelName, colorScheme: colorScheme)
+                            .equatable()
+                        PopoverHeroTelemetryView(store: store)
+                        PopoverFanModeSelectorView(store: store)
+                        PopoverModeDetailView(store: store)
+                        PopoverAwakeSectionView(awakeManager: store.awakeManager)
+                        PopoverSensorsSectionView(store: store, onOpenSensors: onOpenSensors)
                     }
                     .transition(
                         .asymmetric(
@@ -47,7 +47,7 @@ struct ColdBrewPopoverView: View {
             .clipped()
             .animation(.spring(response: 0.30, dampingFraction: 0.88), value: store.activePopoverPage)
 
-            footerSection
+            PopoverFooterView(onOpenPreferences: onOpenPreferences, onQuit: onQuit)
         }
         .frame(width: ColdBrewTheme.popoverWidth)
         .background {
@@ -68,12 +68,9 @@ struct ColdBrewPopoverView: View {
         .overlay(alignment: .top) {
             RoundedRectangle(cornerRadius: ColdBrewTheme.popoverRadius, style: .continuous)
                 .strokeBorder(palette.topInnerHighlight, lineWidth: 1)
-                .mask(
-                    VStack(spacing: 0) {
-                        Rectangle().frame(height: 18)
-                        Spacer()
-                    }
-                )
+                .frame(height: ColdBrewTheme.popoverRadius * 2)
+                .frame(height: ColdBrewTheme.popoverRadius, alignment: .top)
+                .clipped()
                 .allowsHitTesting(false)
         }
         .modifier(ColdBrewAppearanceModifier(appearance: store.preferences.appearance))
@@ -96,10 +93,17 @@ struct ColdBrewPopoverView: View {
             onLayoutChange?()
         }
     }
+}
 
-    // MARK: - 1. Header
+// MARK: - 1. Header
 
-    private var headerSection: some View {
+private struct PopoverHeaderView: View, Equatable {
+    let hardwareModelName: String
+    let colorScheme: ColorScheme
+
+    var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+
         HStack {
             HStack(spacing: 10) {
                 ZStack {
@@ -120,7 +124,7 @@ struct ColdBrewPopoverView: View {
                         .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
-                    Text(store.telemetry.headerSubtitle)
+                    Text(hardwareModelName)
                         .font(ColdBrewFont.sans(11))
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
@@ -132,18 +136,26 @@ struct ColdBrewPopoverView: View {
         .padding(.top, 16)
         .padding(.bottom, 12)
     }
+}
 
-    // MARK: - 2. Hero Telemetry
+// MARK: - 2. Hero Telemetry
 
-    private var heroTelemetrySection: some View {
+private struct PopoverHeroTelemetryView: View {
+    @Bindable var store: ColdBrewStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
         let heroTempText = store.telemetry.isAvailable
             ? ColdBrewFormatter.temperatureWhole(store.telemetry.cpuTemperatureC, unit: store.temperatureUnit)
             : "--"
         let heroRPMText = store.telemetry.fans.isEmpty
             ? "--"
             : ColdBrewFormatter.rpmGrouped(store.telemetry.averageFanRPM)
+        let barFraction = max(CGFloat(store.telemetry.thermalBarProgress), 0.02)
+        let quantizedProgress = Int((barFraction * 100).rounded())
 
-        return VStack(spacing: 10) {
+        VStack(spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.tr("popover.cpu_soc"))
@@ -156,8 +168,6 @@ struct ColdBrewPopoverView: View {
                             .font(ColdBrewFont.mono(32, weight: .medium))
                             .tracking(-1.28)
                             .foregroundStyle(palette.textPrimary)
-                            .contentTransition(.numericText())
-                            .animation(.easeOut(duration: 0.25), value: heroTempText)
                         Text(store.temperatureUnit.symbol)
                             .font(ColdBrewFont.mono(16))
                             .foregroundStyle(palette.textSecondary)
@@ -177,8 +187,6 @@ struct ColdBrewPopoverView: View {
                             .font(ColdBrewFont.mono(22, weight: .medium))
                             .tracking(-0.66)
                             .foregroundStyle(palette.textPrimary)
-                            .contentTransition(.numericText())
-                            .animation(.easeOut(duration: 0.25), value: heroRPMText)
                         Text("RPM")
                             .font(ColdBrewFont.mono(11, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
@@ -188,34 +196,29 @@ struct ColdBrewPopoverView: View {
                         .font(ColdBrewFont.mono(11))
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
-                        .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.25), value: store.fanSplitSubtitle)
                 }
             }
 
             VStack(spacing: 5) {
-                GeometryReader { geo in
-                    let fillWidth = geo.size.width * CGFloat(store.telemetry.thermalBarProgress)
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(palette.trackFill)
-                            .frame(height: 4)
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        palette.thermalBarGradientStart,
-                                        palette.thermalBarGradientEnd
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(palette.trackFill)
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    palette.thermalBarGradientStart,
+                                    palette.thermalBarGradientEnd
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
                             )
-                            .frame(width: max(fillWidth, 6), height: 4)
-                            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: store.telemetry.thermalBarProgress)
-                    }
+                        )
+                        .scaleEffect(x: barFraction, y: 1, anchor: .leading)
+                        .animation(.easeOut(duration: 0.18), value: quantizedProgress)
                 }
                 .frame(height: 4)
+                .clipShape(Capsule())
 
                 HStack {
                     Text(ColdBrewFormatter.temperatureWithUnit(40, unit: store.temperatureUnit))
@@ -226,8 +229,6 @@ struct ColdBrewPopoverView: View {
                         .font(ColdBrewFont.sans(11))
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
-                        .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.22), value: store.thermalScaleDescription)
                     Spacer()
                     Text(ColdBrewFormatter.temperatureWithUnit(95, unit: store.temperatureUnit))
                         .font(ColdBrewFont.mono(10))
@@ -239,10 +240,18 @@ struct ColdBrewPopoverView: View {
         .padding(.top, 2)
         .padding(.bottom, 14)
     }
+}
 
-    // MARK: - 3. Fan Mode Selector
+// MARK: - 3. Fan Mode Selector
 
-    private var fanModeSelectorSection: some View {
+private struct PopoverFanModeSelectorView: View {
+    @Bindable var store: ColdBrewStore
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var controlNamespace
+
+    var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+
         HStack(spacing: 3) {
             ForEach(FanMode.allCases) { mode in
                 let isSelected = store.fanMode == mode
@@ -296,10 +305,55 @@ struct ColdBrewPopoverView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 14)
     }
+}
 
-    // MARK: - 4. Mode Detail Section
+// MARK: - 4. Mode Detail Section
 
-    private var modeDetailSection: some View {
+private struct DashedHorizontalLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.width, y: rect.midY))
+        return path
+    }
+}
+
+private struct PopoverSmartCurveLiveSection: View {
+    @Bindable var store: ColdBrewStore
+
+    var body: some View {
+        SmartCurveChartView(
+            cpuTemperatureC: store.referenceTemperatureC,
+            profile: store.smartProfile,
+            deltaRPM: store.smartDeltaRPM,
+            unit: store.temperatureUnit
+        )
+    }
+}
+
+private struct PopoverModeDetailView: View {
+    @Bindable var store: ColdBrewStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ColdBrewPalette {
+        ColdBrewTheme.palette(for: colorScheme)
+    }
+
+    private var inlineStatusMessage: String? {
+        if store.isAuthorizing {
+            return L10n.tr("popover.auth_in_progress")
+        }
+        if store.safetyOverrideActive {
+            let thresholdText = ColdBrewFormatter.temperatureWithUnit(
+                store.safetyThresholdC,
+                unit: store.temperatureUnit
+            )
+            return L10n.fmt("popover.thermal_override", thresholdText)
+        }
+        return store.authErrorMessage
+    }
+
+    var body: some View {
         VStack(spacing: 8) {
             ZStack(alignment: .top) {
                 switch store.fanMode {
@@ -344,20 +398,6 @@ struct ColdBrewPopoverView: View {
         .animation(.spring(response: 0.24, dampingFraction: 0.86), value: inlineStatusMessage)
         .padding(.horizontal, 18)
         .padding(.bottom, 14)
-    }
-
-    private var inlineStatusMessage: String? {
-        if store.isAuthorizing {
-            return L10n.tr("popover.auth_in_progress")
-        }
-        if store.safetyOverrideActive {
-            let thresholdText = ColdBrewFormatter.temperatureWithUnit(
-                store.safetyThresholdC,
-                unit: store.temperatureUnit
-            )
-            return L10n.fmt("popover.thermal_override", thresholdText)
-        }
-        return store.authErrorMessage
     }
 
     private var automaticModeWell: some View {
@@ -410,7 +450,7 @@ struct ColdBrewPopoverView: View {
                     .padding(.bottom, 9)
 
                 HStack {
-                    Text("\(ColdBrewFormatter.rpmGrouped(store.telemetry.minFanRPM)) – \(ColdBrewFormatter.rpmGrouped(store.telemetry.maxFanRPM)) RPM")
+                    Text("\(ColdBrewFormatter.rpmGrouped(store.fanMinRPM)) – \(ColdBrewFormatter.rpmGrouped(store.fanMaxRPM)) RPM")
                         .font(ColdBrewFont.mono(11))
                         .foregroundStyle(palette.textMonoMuted)
 
@@ -457,17 +497,9 @@ struct ColdBrewPopoverView: View {
                     }
 
                     HStack(spacing: 5) {
-                        Canvas { context, size in
-                            var path = Path()
-                            path.move(to: CGPoint(x: 0, y: size.height / 2))
-                            path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-                            context.stroke(
-                                path,
-                                with: .color(palette.curveBaseline),
-                                style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])
-                            )
-                        }
-                        .frame(width: 10, height: 2)
+                        DashedHorizontalLine()
+                            .stroke(palette.curveBaseline, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                            .frame(width: 10, height: 2)
 
                         Text("macOS")
                             .font(ColdBrewFont.sans(11))
@@ -476,12 +508,7 @@ struct ColdBrewPopoverView: View {
                 }
             }
 
-            SmartCurveChartView(
-                cpuTemperatureC: store.referenceTemperatureC,
-                profile: store.smartProfile,
-                deltaRPM: store.smartDeltaRPM,
-                unit: store.temperatureUnit
-            )
+            PopoverSmartCurveLiveSection(store: store)
 
             HStack {
                 HStack(spacing: 5) {
@@ -545,8 +572,8 @@ struct ColdBrewPopoverView: View {
     }
 
     private var manualModeWell: some View {
-        let minRPM = store.telemetry.minFanRPM
-        let maxRPM = store.telemetry.maxFanRPM
+        let minRPM = store.fanMinRPM
+        let maxRPM = store.fanMaxRPM
         let presets = ManualFanPreset.presets(minRPM: minRPM, maxRPM: maxRPM)
 
         return VStack(alignment: .leading, spacing: 13) {
@@ -557,7 +584,7 @@ struct ColdBrewPopoverView: View {
 
                 Spacer()
 
-                if store.telemetry.fans.count > 1 {
+                if store.fanCount > 1 {
                     Button {
                         Task { await store.setFansSynchronized(!store.fansSynchronized) }
                     } label: {
@@ -601,8 +628,8 @@ struct ColdBrewPopoverView: View {
                 }
             }
 
-            ForEach(Array(store.telemetry.fans.enumerated()), id: \.element.id) { idx, fan in
-                let target = idx < store.manualTargetRPMs.count ? store.manualTargetRPMs[idx] : fan.currentRPM
+            ForEach(Array(store.fanSpecs.enumerated()), id: \.element.id) { idx, fan in
+                let target = idx < store.manualTargetRPMs.count ? store.manualTargetRPMs[idx] : fan.minRPM
                 let targetText = "\(ColdBrewFormatter.rpmGrouped(target)) RPM"
 
                 VStack(spacing: 7) {
@@ -697,13 +724,19 @@ struct ColdBrewPopoverView: View {
                     .strokeBorder(palette.borderSubtle, lineWidth: 1)
             }
     }
+}
 
-    // MARK: - 5. Manter Desperto
+// MARK: - 5. Manter Desperto
 
-    private var awakeSection: some View {
-        let isActive = store.awakeManager.isActive
+private struct PopoverAwakeSectionView: View {
+    @Bindable var awakeManager: AwakeManager
+    @Environment(\.colorScheme) private var colorScheme
 
-        return VStack(spacing: 11) {
+    var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+        let isActive = awakeManager.isActive
+
+        VStack(spacing: 11) {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -726,11 +759,11 @@ struct ColdBrewPopoverView: View {
                             Text(L10n.tr("popover.awake.active_prefix"))
                                 .font(ColdBrewFont.sans(11))
                                 .foregroundStyle(palette.textSecondary)
-                            Text(store.awakeManager.formattedRemaining)
+                            Text(awakeManager.formattedRemaining)
                                 .font(ColdBrewFont.mono(11, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
                                 .contentTransition(.numericText())
-                                .animation(.easeOut(duration: 0.20), value: store.awakeManager.formattedRemaining)
+                                .animation(.easeOut(duration: 0.20), value: awakeManager.formattedRemaining)
                         }
                     } else {
                         Text(L10n.tr("popover.awake.inactive_subtitle"))
@@ -743,7 +776,7 @@ struct ColdBrewPopoverView: View {
 
                 ColdBrewToggle(isOn: isActive, style: .regular) {
                     withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
-                        store.awakeManager.toggle()
+                        awakeManager.toggle()
                     }
                 }
             }
@@ -752,9 +785,9 @@ struct ColdBrewPopoverView: View {
                 VStack(spacing: 11) {
                     HStack(spacing: 5) {
                         ForEach(AwakeDuration.allCases) { duration in
-                            let isSelected = store.awakeManager.selectedDuration == duration
+                            let isSelected = awakeManager.selectedDuration == duration
                             Button {
-                                store.awakeManager.selectDuration(duration)
+                                awakeManager.selectDuration(duration)
                             } label: {
                                 Text(duration.title)
                                     .font(
@@ -792,7 +825,7 @@ struct ColdBrewPopoverView: View {
                             )
                         }
                     }
-                    .animation(.spring(response: 0.22, dampingFraction: 0.84), value: store.awakeManager.selectedDuration)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.84), value: awakeManager.selectedDuration)
 
                     HStack(spacing: 10) {
                         DisplayIcon(size: 14)
@@ -804,8 +837,8 @@ struct ColdBrewPopoverView: View {
 
                         Spacer()
 
-                        ColdBrewToggle(isOn: store.awakeManager.allowDisplayDim, style: .compact) {
-                            store.awakeManager.setAllowDisplayDim(!store.awakeManager.allowDisplayDim)
+                        ColdBrewToggle(isOn: awakeManager.allowDisplayDim, style: .compact) {
+                            awakeManager.setAllowDisplayDim(!awakeManager.allowDisplayDim)
                         }
                     }
                     .padding(.top, 1)
@@ -824,10 +857,19 @@ struct ColdBrewPopoverView: View {
                 .frame(height: 1)
         }
     }
+}
 
-    // MARK: - 6. Sensores Summary
+// MARK: - 6. Sensores Summary
 
-    private var sensorsSection: some View {
+private struct PopoverSensorsSectionView: View {
+    @Bindable var store: ColdBrewStore
+    var onOpenSensors: (() -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+        let unit = store.temperatureUnit
+
         VStack(spacing: 7) {
             HStack {
                 Text(L10n.tr("popover.sensors.header"))
@@ -855,42 +897,18 @@ struct ColdBrewPopoverView: View {
 
             VStack(spacing: 5) {
                 ForEach(store.telemetry.previewSensors) { sensor in
-                    let formattedTemp = ColdBrewFormatter.temperatureWithUnit(sensor.temperatureC, unit: store.temperatureUnit)
-                    Button {
-                        store.openSensors()
-                        onOpenSensors?()
-                    } label: {
-                        HStack(spacing: 8) {
-                            SensorRowIcon(category: sensor.category, size: 13)
-                                .frame(width: 18, height: 18)
-
-                            Text(sensor.name)
-                                .font(ColdBrewFont.sans(12))
-                                .foregroundStyle(palette.textPrimary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-
-                            Spacer()
-
-                            Text(formattedTemp)
-                                .font(ColdBrewFont.mono(12, weight: sensor.isHighlighted ? .medium : .regular))
-                                .foregroundStyle(sensor.isHighlighted ? palette.textPrimary : palette.textSecondary)
-                                .frame(width: 42, alignment: .trailing)
-                                .contentTransition(.numericText())
-                                .animation(.easeOut(duration: 0.22), value: formattedTemp)
+                    PopoverPreviewSensorRowView(
+                        name: sensor.name,
+                        category: sensor.category,
+                        isHighlighted: sensor.isHighlighted,
+                        formattedTemp: ColdBrewFormatter.temperatureWithUnit(sensor.temperatureC, unit: unit),
+                        colorScheme: colorScheme,
+                        action: {
+                            store.openSensors()
+                            onOpenSensors?()
                         }
-                        .padding(.horizontal, 6)
-                        .frame(height: 22)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(
-                        ColdBrewInteractiveButtonStyle(
-                            cornerRadius: 6,
-                            pressScale: 0.985,
-                            hoverFillOpacity: 0.055,
-                            pressFillOpacity: 0.10
-                        )
                     )
+                    .equatable()
                 }
             }
             .padding(.horizontal, -6)
@@ -904,10 +922,70 @@ struct ColdBrewPopoverView: View {
                 .frame(height: 1)
         }
     }
+}
 
-    // MARK: - 7. Footer
+private struct PopoverPreviewSensorRowView: View, Equatable {
+    let name: String
+    let category: SensorCategory
+    let isHighlighted: Bool
+    let formattedTemp: String
+    let colorScheme: ColorScheme
+    let action: () -> Void
 
-    private var footerSection: some View {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name
+            && lhs.category == rhs.category
+            && lhs.isHighlighted == rhs.isHighlighted
+            && lhs.formattedTemp == rhs.formattedTemp
+            && lhs.colorScheme == rhs.colorScheme
+    }
+
+    var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+
+        Button(action: action) {
+            HStack(spacing: 8) {
+                SensorRowIcon(category: category, size: 13)
+                    .frame(width: 18, height: 18)
+
+                Text(name)
+                    .font(ColdBrewFont.sans(12))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer()
+
+                Text(formattedTemp)
+                    .font(ColdBrewFont.mono(12, weight: isHighlighted ? .medium : .regular))
+                    .foregroundStyle(isHighlighted ? palette.textPrimary : palette.textSecondary)
+                    .frame(width: 42, alignment: .trailing)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(
+            ColdBrewInteractiveButtonStyle(
+                cornerRadius: 6,
+                pressScale: 0.985,
+                hoverFillOpacity: 0.055,
+                pressFillOpacity: 0.10
+            )
+        )
+    }
+}
+
+// MARK: - 7. Footer
+
+private struct PopoverFooterView: View {
+    var onOpenPreferences: (() -> Void)?
+    var onQuit: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ColdBrewTheme.palette(for: colorScheme)
+
         HStack {
             Button {
                 onOpenPreferences?()
@@ -917,7 +995,7 @@ struct ColdBrewPopoverView: View {
                     Text(L10n.tr("popover.footer.preferences"))
                         .font(ColdBrewFont.sans(11, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
-                    keycap("⌘,")
+                    keycap("⌘,", palette: palette)
                 }
             }
             .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 7, verticalPadding: 4))
@@ -929,7 +1007,7 @@ struct ColdBrewPopoverView: View {
                     Text(L10n.tr("popover.footer.quit"))
                         .font(ColdBrewFont.sans(11, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
-                    keycap("⌘Q")
+                    keycap("⌘Q", palette: palette)
                 }
             }
             .buttonStyle(ColdBrewGhostButtonStyle(cornerRadius: 6, horizontalPadding: 7, verticalPadding: 4))
@@ -945,7 +1023,7 @@ struct ColdBrewPopoverView: View {
         }
     }
 
-    private func keycap(_ text: String) -> some View {
+    private func keycap(_ text: String, palette: ColdBrewPalette) -> some View {
         Text(text)
             .font(ColdBrewFont.mono(10, weight: .medium))
             .foregroundStyle(palette.textMonoMuted)

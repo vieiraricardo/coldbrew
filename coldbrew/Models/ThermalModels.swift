@@ -149,6 +149,20 @@ nonisolated struct FanReading: Identifiable, Equatable, Sendable {
     }
 }
 
+nonisolated struct FanSpec: Identifiable, Equatable, Sendable {
+    let id: Int
+    let label: String
+    let minRPM: Double
+    let maxRPM: Double
+
+    init(reading: FanReading) {
+        self.id = reading.id
+        self.label = reading.label
+        self.minRPM = reading.minRPM
+        self.maxRPM = reading.maxRPM
+    }
+}
+
 nonisolated struct TelemetrySnapshot: Equatable, Sendable {
     let cpuTemperatureC: Double
     let fans: [FanReading]
@@ -163,15 +177,15 @@ nonisolated struct TelemetrySnapshot: Equatable, Sendable {
 
     var averageFanRPM: Double {
         guard !fans.isEmpty else { return 0 }
-        return fans.map(\.currentRPM).reduce(0, +) / Double(fans.count)
+        return fans.reduce(0) { $0 + $1.currentRPM } / Double(fans.count)
     }
 
     var minFanRPM: Double {
-        fans.map(\.minRPM).min() ?? 1200
+        fans.min(by: { $0.minRPM < $1.minRPM })?.minRPM ?? 1200
     }
 
     var maxFanRPM: Double {
-        fans.map(\.maxRPM).max() ?? 6000
+        fans.max(by: { $0.maxRPM < $1.maxRPM })?.maxRPM ?? 6000
     }
 
     var fanLoadPercentage: Int {

@@ -11,18 +11,27 @@ struct SmartCurveChartView: View {
     var body: some View {
         let palette = ColdBrewTheme.palette(for: colorScheme)
         let params = SmartFanCurve.curveParameters(for: profile)
+        let quantizedTempC = (cpuTemperatureC * 2).rounded() / 2
 
         VStack(spacing: 4) {
-            SmartCurveCanvas(
-                cpuTemperatureC: cpuTemperatureC,
-                startTemperatureC: params.start,
-                smoothWeight: params.smoothWeight,
-                powerExponent: params.powerExponent,
-                palette: palette
-            )
+            ZStack {
+                SmartCurveStaticLayer(
+                    startTemperatureC: params.start,
+                    smoothWeight: params.smoothWeight,
+                    powerExponent: params.powerExponent,
+                    palette: palette
+                )
+                .animation(.spring(response: 0.34, dampingFraction: 0.86), value: profile)
+
+                SmartCurveOperatingPointLayer(
+                    cpuTemperatureC: quantizedTempC,
+                    startTemperatureC: params.start,
+                    smoothWeight: params.smoothWeight,
+                    powerExponent: params.powerExponent,
+                    palette: palette
+                )
+            }
             .frame(height: 88)
-            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: profile)
-            .animation(.easeOut(duration: 0.30), value: cpuTemperatureC)
 
             HStack {
                 Text(ColdBrewFormatter.temperatureWithDegree(40, unit: unit))
@@ -36,8 +45,6 @@ struct SmartCurveChartView: View {
                 Text(operatingPointCaption)
                     .font(ColdBrewFont.mono(10, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
-                    .contentTransition(.numericText())
-                    .animation(.easeOut(duration: 0.22), value: operatingPointCaption)
                 Spacer()
                 Text(ColdBrewFormatter.temperatureWithDegree(95, unit: unit))
                     .font(ColdBrewFont.mono(10))
@@ -56,23 +63,52 @@ struct SmartCurveChartView: View {
     }
 }
 
-private struct SmartCurveCanvas: View, Animatable {
-    var cpuTemperatureC: Double
+private struct SmartCurveGeometry {
+    let width: CGFloat
+    let height: CGFloat
+    let padX: CGFloat
+    let topY: CGFloat
+    let midY: CGFloat
+    let gridTopY: CGFloat
+    let bottomY: CGFloat
+    let usableWidth: CGFloat
+    let usableHeight: CGFloat
+
+    init(size: CGSize) {
+        width = size.width
+        height = size.height
+        padX = 8 * (width / 300.0)
+        topY = 10 * (height / 88.0)
+        midY = 44 * (height / 88.0)
+        gridTopY = 14 * (height / 88.0)
+        bottomY = 74 * (height / 88.0)
+        usableWidth = max(width - padX * 2, 1)
+        usableHeight = max(bottomY - topY, 1)
+    }
+
+    func xForTemp(_ temp: Double) -> CGFloat {
+        let norm = min(max((temp - SmartFanCurve.minScaleTempC) / (SmartFanCurve.maxScaleTempC - SmartFanCurve.minScaleTempC), 0), 1)
+        return padX + CGFloat(norm) * usableWidth
+    }
+
+    func yForFraction(_ fraction: Double) -> CGFloat {
+        let clamped = min(max(fraction, 0), 1)
+        return bottomY - CGFloat(clamped) * usableHeight
+    }
+}
+
+private struct SmartCurveStaticLayer: View, Animatable {
     var startTemperatureC: Double
     var smoothWeight: Double
     var powerExponent: Double
     let palette: ColdBrewPalette
 
-    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
+    var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
         get {
-            AnimatablePair(
-                AnimatablePair(cpuTemperatureC, startTemperatureC),
-                AnimatablePair(smoothWeight, powerExponent)
-            )
+            AnimatablePair(startTemperatureC, AnimatablePair(smoothWeight, powerExponent))
         }
         set {
-            cpuTemperatureC = newValue.first.first
-            startTemperatureC = newValue.first.second
+            startTemperatureC = newValue.first
             smoothWeight = newValue.second.first
             powerExponent = newValue.second.second
         }
@@ -80,30 +116,12 @@ private struct SmartCurveCanvas: View, Animatable {
 
     var body: some View {
         Canvas { context, size in
-            let width = size.width
-            let height = size.height
-            let padX: CGFloat = 8 * (width / 300.0)
-            let topY: CGFloat = 10 * (height / 88.0)
-            let midY: CGFloat = 44 * (height / 88.0)
-            let gridTopY: CGFloat = 14 * (height / 88.0)
-            let bottomY: CGFloat = 74 * (height / 88.0)
-            let usableWidth = max(width - padX * 2, 1)
-            let usableHeight = max(bottomY - topY, 1)
+            let geometry = SmartCurveGeometry(size: size)
 
-            func xForTemp(_ temp: Double) -> CGFloat {
-                let norm = min(max((temp - SmartFanCurve.minScaleTempC) / (SmartFanCurve.maxScaleTempC - SmartFanCurve.minScaleTempC), 0), 1)
-                return padX + CGFloat(norm) * usableWidth
-            }
-
-            func yForFraction(_ fraction: Double) -> CGFloat {
-                let clamped = min(max(fraction, 0), 1)
-                return bottomY - CGFloat(clamped) * usableHeight
-            }
-
-            for (y, gridColor) in [(gridTopY, palette.curveGridLine), (midY, palette.curveGridLine), (bottomY, palette.curveGridBase)] {
+            for (y, gridColor) in [(geometry.gridTopY, palette.curveGridLine), (geometry.midY, palette.curveGridLine), (geometry.bottomY, palette.curveGridBase)] {
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
-                line.addLine(to: CGPoint(x: width, y: y))
+                line.addLine(to: CGPoint(x: geometry.width, y: y))
                 context.stroke(line, with: .color(gridColor), lineWidth: 1)
             }
 
@@ -115,20 +133,20 @@ private struct SmartCurveCanvas: View, Animatable {
             for step in 0...sampleCount {
                 let t = Double(step) / Double(sampleCount)
                 let temp = SmartFanCurve.minScaleTempC + t * (SmartFanCurve.maxScaleTempC - SmartFanCurve.minScaleTempC)
-                let x = xForTemp(temp)
-                let baseY = yForFraction(SmartFanCurve.macOSBaselineFraction(temperatureC: temp))
+                let x = geometry.xForTemp(temp)
+                let baseY = geometry.yForFraction(SmartFanCurve.macOSBaselineFraction(temperatureC: temp))
                 let smartFraction = SmartFanCurve.proactiveFraction(
                     temperatureC: temp,
                     startTemperatureC: startTemperatureC,
                     smoothWeight: smoothWeight,
                     powerExponent: powerExponent
                 )
-                let smartY = yForFraction(smartFraction)
+                let smartY = geometry.yForFraction(smartFraction)
 
                 if step == 0 {
                     baselinePath.move(to: CGPoint(x: x, y: baseY))
                     proactivePath.move(to: CGPoint(x: x, y: smartY))
-                    areaPath.move(to: CGPoint(x: x, y: bottomY))
+                    areaPath.move(to: CGPoint(x: x, y: geometry.bottomY))
                     areaPath.addLine(to: CGPoint(x: x, y: smartY))
                 } else {
                     baselinePath.addLine(to: CGPoint(x: x, y: baseY))
@@ -136,7 +154,7 @@ private struct SmartCurveCanvas: View, Animatable {
                     areaPath.addLine(to: CGPoint(x: x, y: smartY))
                 }
             }
-            areaPath.addLine(to: CGPoint(x: xForTemp(SmartFanCurve.maxScaleTempC), y: bottomY))
+            areaPath.addLine(to: CGPoint(x: geometry.xForTemp(SmartFanCurve.maxScaleTempC), y: geometry.bottomY))
             areaPath.closeSubpath()
 
             context.stroke(
@@ -154,7 +172,7 @@ private struct SmartCurveCanvas: View, Animatable {
                 with: .linearGradient(
                     gradient,
                     startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: 0, y: height)
+                    endPoint: CGPoint(x: 0, y: geometry.height)
                 )
             )
 
@@ -163,11 +181,24 @@ private struct SmartCurveCanvas: View, Animatable {
                 with: .color(palette.accentCurve),
                 style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
             )
+        }
+    }
+}
 
+private struct SmartCurveOperatingPointLayer: View {
+    let cpuTemperatureC: Double
+    let startTemperatureC: Double
+    let smoothWeight: Double
+    let powerExponent: Double
+    let palette: ColdBrewPalette
+
+    var body: some View {
+        Canvas { context, size in
+            let geometry = SmartCurveGeometry(size: size)
             let activeTemp = min(max(cpuTemperatureC, SmartFanCurve.minScaleTempC), SmartFanCurve.maxScaleTempC)
-            let activeX = xForTemp(activeTemp)
-            let activeBaseY = yForFraction(SmartFanCurve.macOSBaselineFraction(temperatureC: activeTemp))
-            let activeSmartY = yForFraction(
+            let activeX = geometry.xForTemp(activeTemp)
+            let activeBaseY = geometry.yForFraction(SmartFanCurve.macOSBaselineFraction(temperatureC: activeTemp))
+            let activeSmartY = geometry.yForFraction(
                 SmartFanCurve.proactiveFraction(
                     temperatureC: activeTemp,
                     startTemperatureC: startTemperatureC,

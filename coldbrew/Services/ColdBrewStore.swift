@@ -7,6 +7,11 @@ final class ColdBrewStore {
     nonisolated static let defaultSafetyThresholdC: Double = 92.0
 
     var telemetry: TelemetrySnapshot
+    private(set) var hardwareModelName: String
+    private(set) var fanCount: Int
+    private(set) var fanMinRPM: Double
+    private(set) var fanMaxRPM: Double
+    private(set) var fanSpecs: [FanSpec]
     private(set) var preferences: ColdBrewPreferences
     private(set) var activePopoverPage: PopoverPage = .overview
     private(set) var temperatureUnit: TemperatureUnit = .celsius
@@ -86,6 +91,11 @@ final class ColdBrewStore {
 
         let initial = initialTelemetry ?? smcClient?.readTelemetrySnapshot() ?? .empty
         self.telemetry = initial
+        self.hardwareModelName = initial.headerSubtitle
+        self.fanCount = initial.fans.count
+        self.fanMinRPM = initial.minFanRPM
+        self.fanMaxRPM = initial.maxFanRPM
+        self.fanSpecs = initial.fans.map(FanSpec.init(reading:))
         self.manualTargetRPMs = initial.fans.map { fan in
             max(fan.minRPM, min(fan.currentRPM, fan.maxRPM))
         }
@@ -436,7 +446,10 @@ final class ColdBrewStore {
     }
 
     func ingestTelemetry(_ snapshot: TelemetrySnapshot) async {
-        telemetry = snapshot
+        if telemetry != snapshot {
+            telemetry = snapshot
+        }
+        syncStaticHardwareMetadata(from: snapshot)
         ensureManualArraySized()
 
         if fanMode == .manual, referenceTemperatureC >= safetyThresholdC {
@@ -583,6 +596,33 @@ final class ColdBrewStore {
             manualTargetRPMs = telemetry.fans.map { fan in
                 min(max(first, fan.minRPM), fan.maxRPM)
             }
+        }
+    }
+
+    private func syncStaticHardwareMetadata(from snapshot: TelemetrySnapshot) {
+        if hardwareModelName != snapshot.headerSubtitle {
+            hardwareModelName = snapshot.headerSubtitle
+        }
+        if fanCount != snapshot.fans.count {
+            fanCount = snapshot.fans.count
+        }
+        let nextMin = snapshot.minFanRPM
+        if fanMinRPM != nextMin {
+            fanMinRPM = nextMin
+        }
+        let nextMax = snapshot.maxFanRPM
+        if fanMaxRPM != nextMax {
+            fanMaxRPM = nextMax
+        }
+        let specsMatch = fanSpecs.count == snapshot.fans.count
+            && zip(fanSpecs, snapshot.fans).allSatisfy { spec, fan in
+                spec.id == fan.id
+                    && spec.label == fan.label
+                    && spec.minRPM == fan.minRPM
+                    && spec.maxRPM == fan.maxRPM
+            }
+        if !specsMatch {
+            fanSpecs = snapshot.fans.map(FanSpec.init(reading:))
         }
     }
 }

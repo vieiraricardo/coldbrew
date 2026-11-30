@@ -35,6 +35,10 @@ final class PreferencesWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    var hasAllocatedWindowForTesting: Bool {
+        window != nil
+    }
+
     var windowLevelForTesting: NSWindow.Level? {
         window?.level
     }
@@ -106,6 +110,20 @@ final class PreferencesWindowController: NSObject, NSWindowDelegate {
     func close() {
         window?.orderOut(nil)
         window?.close()
+        tearDownWindow()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if (notification.object as? NSWindow) === window {
+            tearDownWindow()
+        }
+    }
+
+    private func tearDownWindow() {
+        guard let window else { return }
+        window.delegate = nil
+        window.contentViewController = nil
+        self.window = nil
     }
 
     func applyAppearance(_ appearance: AppAppearance) {

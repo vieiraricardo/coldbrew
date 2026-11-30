@@ -1,5 +1,6 @@
 import AppKit
 import IOKit.pwr_mgt
+import Observation
 import SwiftUI
 import Testing
 @testable import coldbrew
@@ -105,6 +106,7 @@ nonisolated private final class MockLoginItemBackend: LoginItemBackend, @uncheck
     }
 }
 
+@Suite(.serialized)
 struct ColdBrewTests {
 
     // MARK: - SMC Binary Layout & Codecs
@@ -1220,6 +1222,174 @@ struct ColdBrewTests {
                 try png.write(to: url)
             }
         }
+    }
+
+    // MARK: - CPU & Resource Lifecycle Optimizations
+
+    @Test @MainActor func menuBarStatusItemRendererDrawsCleanImagesAndSkipsUnchangedRedraws() async {
+        let states: [MenuBarRenderState] = [
+            MenuBarRenderState(tempText: nil, rpmText: nil, showsAwakeDot: false, isPopoverOpen: false),
+            MenuBarRenderState(tempText: "61°", rpmText: nil, showsAwakeDot: false, isPopoverOpen: false),
+            MenuBarRenderState(tempText: "68°", rpmText: "3.1k", showsAwakeDot: true, isPopoverOpen: true)
+        ]
+        for appearanceName in [NSAppearance.Name.darkAqua, .aqua] {
+            let appearance = NSAppearance(named: appearanceName)
+            for state in states {
+                let image = MenuBarStatusItemRenderer.makeImage(for: state)
+                #expect(image.size.height == 22)
+                #expect(image.size.width >= 44)
+                var rendered: CGImage?
+                appearance?.performAsCurrentDrawingAppearance {
+                    rendered = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                }
+                #expect(rendered != nil)
+            }
+        }
+
+        var prefs = ColdBrewPreferences.default
+        prefs.showMenuBarTemperature = true
+        prefs.showMenuBarRPM = false
+        prefs.showMenuBarAwakeDot = true
+
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: MockLoginItemBackend(),
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 61.1, rpm: 2400),
+            initialPreferences: prefs,
+            autoStartPolling: false,
+            persistPreferences: false
+        )
+        let controller = MenuBarController(store: store, hotKeyBackend: NoOpHotKeyBackend())
+        defer { controller.prepareForTermination() }
+
+        let initialRenderCount = controller.statusBarRenderCountForTesting
+        #expect(initialRenderCount == 1)
+        #expect(!controller.isPopoverContentMountedForTesting)
+
+        await store.ingestTelemetry(Self.sampleTelemetry(tempC: 61.3, rpm: 3100))
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(controller.statusBarRenderCountForTesting == initialRenderCount)
+        #expect(!controller.isPopoverContentMountedForTesting)
+
+        await store.ingestTelemetry(Self.sampleTelemetry(tempC: 62.0, rpm: 3100))
+        let deadline = Date().addingTimeInterval(0.5)
+        while controller.statusBarRenderCountForTesting < initialRenderCount + 1 && Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(controller.statusBarRenderCountForTesting == initialRenderCount + 1)
+
+        controller.openPopoverForTesting()
+        #expect(controller.isPopoverContentMountedForTesting)
+
+        controller.closePopoverForTesting(animated: false)
+        #expect(!controller.isPopoverContentMountedForTesting)
+    }
+
+    @Test @MainActor func awakeManagerOnlyRunsTimerForFiniteActiveDurations() {
+        let awake = AwakeManager(backend: MockPowerAssertionBackend(), startTimer: true)
+        defer { awake.shutdown() }
+
+        #expect(!awake.hasActiveTimerForTesting)
+
+        awake.selectDuration(.indefinite)
+        awake.setActive(true)
+        #expect(awake.isActive)
+        #expect(!awake.hasActiveTimerForTesting)
+
+        awake.selectDuration(.minutes30)
+        #expect(awake.hasActiveTimerForTesting)
+
+        awake.setActive(false)
+        #expect(!awake.isActive)
+        #expect(!awake.hasActiveTimerForTesting)
+
+        awake.setActive(true)
+        #expect(awake.hasActiveTimerForTesting)
+
+        awake.shutdown()
+        #expect(!awake.hasActiveTimerForTesting)
+    }
+
+    @Test @MainActor func preferencesWindowControllerReleasesWindowOnClose() {
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: MockLoginItemBackend(),
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 62, rpm: 2400),
+            autoStartPolling: false,
+            persistPreferences: false
+        )
+        let controller = PreferencesWindowController(store: store)
+        let visibleFrame = NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        #expect(!controller.hasAllocatedWindowForTesting)
+
+        _ = controller.prepareWindowForTesting(in: visibleFrame)
+        #expect(controller.hasAllocatedWindowForTesting)
+
+        controller.close()
+        #expect(!controller.hasAllocatedWindowForTesting)
+
+        _ = controller.prepareWindowForTesting(in: visibleFrame)
+        #expect(controller.hasAllocatedWindowForTesting)
+
+        controller.close()
+        #expect(!controller.hasAllocatedWindowForTesting)
+    }
+
+    @Test func localizationCacheRespectsLanguageOverrides() {
+        for _ in 0..<3 {
+            ColdBrewLocalization.$languageOverride.withValue("en") {
+                #expect(ColdBrewLocalization.activeLanguage() == "en")
+                #expect(L10n.tr("mode.smart") == "Smart")
+                #expect(L10n.fmt("fan_scale.smart", 42) == "42% of max · proactive cooling")
+            }
+
+            ColdBrewLocalization.$languageOverride.withValue("pt-BR") {
+                #expect(ColdBrewLocalization.activeLanguage() == "pt-BR")
+                #expect(L10n.tr("mode.smart") == "Inteligente")
+                #expect(L10n.fmt("fan_scale.smart", 42) == "42% da máx. · resfriamento antecipado")
+            }
+        }
+    }
+
+    @Test @MainActor func storeKeepsStaticHardwareMetadataStableAcrossTelemetryPolls() async {
+        let store = ColdBrewStore(
+            smcClient: nil,
+            fanBackend: MockFanControlBackend(),
+            loginItemBackend: MockLoginItemBackend(),
+            awakeManager: AwakeManager(backend: MockPowerAssertionBackend(), startTimer: false),
+            initialTelemetry: Self.sampleTelemetry(tempC: 60, rpm: 2400),
+            autoStartPolling: false,
+            persistPreferences: false
+        )
+
+        #expect(store.hardwareModelName == "MacBook Pro")
+        #expect(store.fanCount == 2)
+        #expect(store.fanMinRPM == 1200)
+        #expect(store.fanMaxRPM == 6000)
+        #expect(store.fanSpecs.count == 2)
+
+        final class Flag: @unchecked Sendable {
+            var didChange = false
+        }
+        let flag = Flag()
+
+        withObservationTracking {
+            _ = store.hardwareModelName
+            _ = store.fanCount
+            _ = store.fanMinRPM
+            _ = store.fanMaxRPM
+            _ = store.fanSpecs
+        } onChange: {
+            flag.didChange = true
+        }
+
+        await store.ingestTelemetry(Self.sampleTelemetry(tempC: 67.5, rpm: 3450))
+        #expect(!flag.didChange)
     }
 
     // MARK: - Helpers

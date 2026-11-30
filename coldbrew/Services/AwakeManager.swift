@@ -38,20 +38,17 @@ final class AwakeManager {
     private(set) var remainingSeconds: TimeInterval?
 
     private let backend: PowerAssertionBackend
+    private let autoStartTimer: Bool
     private var activeAssertionID: UInt32?
     private var timerTask: Task<Void, Never>?
 
+    var hasActiveTimerForTesting: Bool {
+        timerTask != nil
+    }
+
     init(backend: PowerAssertionBackend = IOPMAssertionBackend(), startTimer: Bool = true) {
         self.backend = backend
-        if startTimer {
-            self.timerTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(1))
-                    guard !Task.isCancelled else { break }
-                    self?.tick(now: Date())
-                }
-            }
-        }
+        self.autoStartTimer = startTimer
     }
 
     var formattedRemaining: String {
@@ -127,9 +124,43 @@ final class AwakeManager {
             expiresAt = nil
             remainingSeconds = nil
         }
+        rescheduleTimerIfNeeded()
+    }
+
+    private func rescheduleTimerIfNeeded() {
+        timerTask?.cancel()
+        timerTask = nil
+
+        guard autoStartTimer, isActive, expiresAt != nil else { return }
+
+        timerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.isActive, let deadline = self.expiresAt else { break }
+                let now = Date()
+                let remaining = deadline.timeIntervalSince(now)
+                if remaining <= 0 {
+                    self.tick(now: now)
+                    break
+                }
+
+                let sleepSeconds: TimeInterval
+                if remaining < 60 {
+                    sleepSeconds = max(remaining, 0.05)
+                } else {
+                    let nextBoundary = Double(Int(remaining.rounded(.down)) / 60) * 60.0
+                    sleepSeconds = min(remaining, max(remaining - nextBoundary + 0.05, 0.5))
+                }
+
+                try? await Task.sleep(for: .seconds(sleepSeconds))
+                guard !Task.isCancelled else { break }
+                self.tick(now: Date())
+            }
+        }
     }
 
     private func deactivate() {
+        timerTask?.cancel()
+        timerTask = nil
         isActive = false
         expiresAt = nil
         remainingSeconds = nil

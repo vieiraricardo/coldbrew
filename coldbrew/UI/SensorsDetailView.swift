@@ -11,28 +11,20 @@ struct SensorsDetailView: View {
         ColdBrewTheme.palette(for: colorScheme)
     }
 
-    private var systemSensors: [TemperatureSensor] {
-        store.telemetry.allSensors.filter { $0.category != .disk }
-    }
-
-    private var diskSensors: [TemperatureSensor] {
-        store.telemetry.allSensors.filter { $0.category == .disk }
-    }
-
-    private var naturalRowsHeight: CGFloat {
-        guard !store.telemetry.allSensors.isEmpty else { return 88 }
+    private func naturalRowsHeight(systemCount: Int, diskCount: Int) -> CGFloat {
+        guard systemCount + diskCount > 0 else { return 88 }
 
         var total: CGFloat = 4 // top padding above first row
-        if !systemSensors.isEmpty {
-            total += CGFloat(systemSensors.count) * 26 + CGFloat(max(systemSensors.count - 1, 0)) * 1
+        if systemCount > 0 {
+            total += CGFloat(systemCount) * 26 + CGFloat(max(systemCount - 1, 0)) * 1
         }
-        if !diskSensors.isEmpty {
-            if !systemSensors.isEmpty {
+        if diskCount > 0 {
+            if systemCount > 0 {
                 total += 1 // 1pt gap before disk divider
             }
             total += 28 // "UNIDADES DE DISCO" divider row (10 top + 14 text + 4 bottom)
             total += 1 // 1pt gap
-            total += CGFloat(diskSensors.count) * 28 + CGFloat(max(diskSensors.count - 1, 0)) * 1
+            total += CGFloat(diskCount) * 28 + CGFloat(max(diskCount - 1, 0)) * 1
         }
         return total
     }
@@ -151,7 +143,12 @@ struct SensorsDetailView: View {
     // MARK: - Sensors Table
 
     private var listSection: some View {
-        VStack(spacing: 2) {
+        let allSensors = store.telemetry.allSensors
+        let systemSensors = allSensors.filter { $0.category != .disk }
+        let diskSensors = allSensors.filter { $0.category == .disk }
+        let rowsHeight = naturalRowsHeight(systemCount: systemSensors.count, diskCount: diskSensors.count)
+
+        return VStack(spacing: 2) {
             HStack {
                 Text(L10n.tr("sensors.column.sensor"))
                     .font(ColdBrewFont.sans(10, weight: .semibold))
@@ -174,19 +171,19 @@ struct SensorsDetailView: View {
                     .frame(height: 1)
             }
 
-            if store.telemetry.allSensors.isEmpty {
+            if allSensors.isEmpty {
                 Text(L10n.tr("sensors.empty"))
                     .font(ColdBrewFont.sans(12))
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 88)
-            } else if naturalRowsHeight > maxListViewportHeight {
+            } else if rowsHeight > maxListViewportHeight {
                 ScrollView(.vertical, showsIndicators: true) {
-                    rowsContent
+                    rowsContent(systemSensors: systemSensors, diskSensors: diskSensors)
                 }
                 .frame(height: maxListViewportHeight)
             } else {
-                rowsContent
+                rowsContent(systemSensors: systemSensors, diskSensors: diskSensors)
             }
         }
         .padding(.horizontal, 10)
@@ -194,15 +191,21 @@ struct SensorsDetailView: View {
         .padding(.bottom, 10)
     }
 
-    private var rowsContent: some View {
-        VStack(spacing: 1) {
+    private func rowsContent(systemSensors: [TemperatureSensor], diskSensors: [TemperatureSensor]) -> some View {
+        let unit = store.temperatureUnit
+        return VStack(spacing: 1) {
             ForEach(Array(systemSensors.enumerated()), id: \.element.id) { index, sensor in
                 SensorDetailRowView(
-                    sensor: sensor,
-                    unit: store.temperatureUnit,
+                    name: sensor.name,
+                    category: sensor.category,
+                    emphasis: sensor.emphasis,
+                    isHighlighted: sensor.isHighlighted,
+                    valueText: ColdBrewFormatter.temperatureWithDegree(sensor.temperatureC, unit: unit),
                     height: 26,
-                    zebraFill: index % 2 == 1
+                    zebraFill: index % 2 == 1,
+                    colorScheme: colorScheme
                 )
+                .equatable()
             }
 
             if !diskSensors.isEmpty {
@@ -223,11 +226,16 @@ struct SensorsDetailView: View {
 
                 ForEach(Array(diskSensors.enumerated()), id: \.element.id) { index, diskSensor in
                     SensorDetailRowView(
-                        sensor: diskSensor,
-                        unit: store.temperatureUnit,
+                        name: diskSensor.name,
+                        category: diskSensor.category,
+                        emphasis: diskSensor.emphasis,
+                        isHighlighted: diskSensor.isHighlighted,
+                        valueText: ColdBrewFormatter.temperatureWithDegree(diskSensor.temperatureC, unit: unit),
                         height: 28,
-                        zebraFill: index % 2 == 0
+                        zebraFill: index % 2 == 0,
+                        colorScheme: colorScheme
                     )
+                    .equatable()
                 }
             }
         }
@@ -235,24 +243,37 @@ struct SensorsDetailView: View {
     }
 }
 
-private struct SensorDetailRowView: View {
-    let sensor: TemperatureSensor
-    let unit: TemperatureUnit
+private struct SensorDetailRowView: View, Equatable {
+    let name: String
+    let category: SensorCategory
+    let emphasis: SensorEmphasis
+    let isHighlighted: Bool
+    let valueText: String
     let height: CGFloat
     let zebraFill: Bool
+    let colorScheme: ColorScheme
 
-    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name
+            && lhs.category == rhs.category
+            && lhs.emphasis == rhs.emphasis
+            && lhs.isHighlighted == rhs.isHighlighted
+            && lhs.valueText == rhs.valueText
+            && lhs.height == rhs.height
+            && lhs.zebraFill == rhs.zebraFill
+            && lhs.colorScheme == rhs.colorScheme
+    }
 
     var body: some View {
         let palette = ColdBrewTheme.palette(for: colorScheme)
-        let isStrong = sensor.emphasis == .strong
-        let isMedium = sensor.emphasis == .medium
+        let isStrong = emphasis == .strong
+        let isMedium = emphasis == .medium
         let iconColor = isStrong ? palette.textPrimary : palette.textSecondary
         let nameWeight: Font.Weight = isStrong ? .semibold : (isMedium ? .medium : .regular)
         let valueWeight: Font.Weight = isStrong ? .semibold : (isMedium ? .medium : .regular)
-        let valueColor = sensor.isHighlighted ? palette.textPrimary : palette.textSecondary
-        let valueText = ColdBrewFormatter.temperatureWithDegree(sensor.temperatureC, unit: unit)
+        let valueColor = isHighlighted ? palette.textPrimary : palette.textSecondary
 
         let rowFill: Color = {
             if isHovering {
@@ -268,10 +289,10 @@ private struct SensorDetailRowView: View {
         }()
 
         HStack(spacing: 8) {
-            SensorRowIcon(category: sensor.category, size: 13, color: iconColor)
+            SensorRowIcon(category: category, size: 13, color: iconColor)
                 .frame(width: 18, height: 18)
 
-            Text(sensor.name)
+            Text(name)
                 .font(ColdBrewFont.sans(12, weight: nameWeight))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
@@ -283,8 +304,6 @@ private struct SensorDetailRowView: View {
                 .font(ColdBrewFont.mono(12, weight: valueWeight))
                 .foregroundStyle(valueColor)
                 .frame(minWidth: 36, alignment: .trailing)
-                .contentTransition(.numericText())
-                .animation(.easeOut(duration: 0.22), value: valueText)
         }
         .padding(.horizontal, 8)
         .frame(height: height)

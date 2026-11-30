@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-nonisolated struct ColdBrewPalette: Sendable {
+nonisolated struct ColdBrewPalette: Equatable, Sendable {
     let bgBase: Color
     let surfaceGlass: Color
     let surfaceGlassSnapshot: Color
@@ -377,6 +377,19 @@ enum ColdBrewFont {
             return .custom("JetBrains Mono", size: size).weight(weight).monospacedDigit()
         }
         return .system(size: size, weight: weight, design: .monospaced).monospacedDigit()
+    }
+
+    static func nsMono(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        if hasJetBrainsMono {
+            let descriptor = NSFontDescriptor(fontAttributes: [
+                .family: "JetBrains Mono",
+                .traits: [NSFontDescriptor.TraitKey.weight: weight]
+            ])
+            if let font = NSFont(descriptor: descriptor, size: size) {
+                return font
+            }
+        }
+        return NSFont.monospacedSystemFont(ofSize: size, weight: weight)
     }
 }
 

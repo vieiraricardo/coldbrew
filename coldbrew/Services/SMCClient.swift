@@ -107,6 +107,43 @@ nonisolated enum SMCValueCodec {
         return Double(raw) / 256.0
     }
 
+    private static let typeFloatLE: UInt32 = 0x666C7420 // "flt "
+    private static let typeFPE2: UInt32 = 0x66706532    // "fpe2"
+    private static let typeSP78: UInt32 = 0x73703738    // "sp78"
+    private static let typeUI8: UInt32 = 0x75693820     // "ui8 "
+    private static let typeUI16: UInt32 = 0x75693136    // "ui16"
+    private static let typeUI32: UInt32 = 0x75693332    // "ui32"
+
+    static func decodeNumeric(typeCode: UInt32, bytes: UnsafeRawBufferPointer) -> Double? {
+        switch typeCode {
+        case typeFloatLE where bytes.count >= 4:
+            let bits = UInt32(bytes[0])
+                | (UInt32(bytes[1]) << 8)
+                | (UInt32(bytes[2]) << 16)
+                | (UInt32(bytes[3]) << 24)
+            let value = Double(Float(bitPattern: bits))
+            return value.isFinite ? value : nil
+        case typeFPE2 where bytes.count >= 2:
+            let raw = (UInt16(bytes[0]) << 8) | UInt16(bytes[1])
+            return Double(raw) / 4.0
+        case typeSP78 where bytes.count >= 2:
+            let raw = Int16(bitPattern: (UInt16(bytes[0]) << 8) | UInt16(bytes[1]))
+            return Double(raw) / 256.0
+        case typeUI8 where !bytes.isEmpty:
+            return Double(bytes[0])
+        case typeUI16 where bytes.count >= 2:
+            return Double((UInt16(bytes[0]) << 8) | UInt16(bytes[1]))
+        case typeUI32 where bytes.count >= 4:
+            let raw = (UInt32(bytes[0]) << 24)
+                | (UInt32(bytes[1]) << 16)
+                | (UInt32(bytes[2]) << 8)
+                | UInt32(bytes[3])
+            return Double(raw)
+        default:
+            return nil
+        }
+    }
+
     static func decodeNumeric(type: String, bytes: [UInt8]) -> Double? {
         switch type {
         case "flt ":
@@ -135,6 +172,11 @@ nonisolated final class SMCClient {
     private static let keyAlphabet = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
     private static let excludedIntelCPUKeys: Set<String> = ["TCDX", "TCHP", "TCMb", "TCMz"]
 
+    private enum CachedKeyDescriptor {
+        case found(fourCC: UInt32, dataSize: UInt32, dataType: UInt32)
+        case missing
+    }
+
     private let lock = NSLock()
     private var connection: io_connect_t = 0
     private var cachedAllTemperatureKeys: [String]?
@@ -142,7 +184,10 @@ nonisolated final class SMCClient {
     private var cachedLiveECoreKeys: [String] = []
     private var cachedLivePCoreKeys: [String] = []
     private var cachedLiveGPUKeys: [String] = []
-    private var cachedKeyInfo: [String: SMCKeyData.KeyInfo] = [:]
+    private var cachedKeyDescriptors: [String: CachedKeyDescriptor] = [:]
+    private var cachedFanCount: Int?
+    private var cachedFanBounds: [Int: (min: Double, max: Double)] = [:]
+    private var cachedUsesPerFanMode: Bool?
     private lazy var cachedHardwareModel: String = Self.queryHardwareModelName()
     private lazy var cachedSSDModel: String = Self.querySSDModelName()
 
@@ -256,29 +301,40 @@ nonisolated final class SMCClient {
         )
     }
 
-    private func keyInfo(for name: String) -> SMCKeyData.KeyInfo? {
-        if let cached = cachedKeyInfo[name] {
-            return cached
+    private func keyDescriptor(for name: String) -> (fourCC: UInt32, dataSize: UInt32, dataType: UInt32)? {
+        if let cached = cachedKeyDescriptors[name] {
+            switch cached {
+            case .found(let fourCC, let dataSize, let dataType):
+                return (fourCC, dataSize, dataType)
+            case .missing:
+                return nil
+            }
         }
+        let fourCC = SMCValueCodec.fourCC(name)
         var input = SMCKeyData()
         var output = SMCKeyData()
-        input.key = SMCValueCodec.fourCC(name)
+        input.key = fourCC
         input.data8 = kSMCGetKeyInfo
         guard callSMC(input: &input, output: &output) == KERN_SUCCESS,
               output.result == 0,
               output.keyInfo.dataSize > 0 else {
+            cachedKeyDescriptors[name] = .missing
             return nil
         }
-        cachedKeyInfo[name] = output.keyInfo
-        return output.keyInfo
+        cachedKeyDescriptors[name] = .found(
+            fourCC: fourCC,
+            dataSize: output.keyInfo.dataSize,
+            dataType: output.keyInfo.dataType
+        )
+        return (fourCC, output.keyInfo.dataSize, output.keyInfo.dataType)
     }
 
     private func readKey(_ name: String) -> (type: String, bytes: [UInt8])? {
-        guard let info = keyInfo(for: name) else { return nil }
+        guard let descriptor = keyDescriptor(for: name) else { return nil }
         var input = SMCKeyData()
         var output = SMCKeyData()
-        input.key = SMCValueCodec.fourCC(name)
-        input.keyInfo.dataSize = info.dataSize
+        input.key = descriptor.fourCC
+        input.keyInfo.dataSize = descriptor.dataSize
         input.data8 = kSMCReadKey
 
         guard callSMC(input: &input, output: &output) == KERN_SUCCESS, output.result == 0 else {
@@ -286,35 +342,78 @@ nonisolated final class SMCClient {
         }
 
         var tuple = output.bytes
-        let count = min(Int(info.dataSize), 32)
+        let count = min(Int(descriptor.dataSize), 32)
         let bytes = withUnsafeBytes(of: &tuple) { Array($0.prefix(count)) }
-        return (SMCValueCodec.fourCCString(info.dataType), bytes)
+        return (SMCValueCodec.fourCCString(descriptor.dataType), bytes)
     }
 
     private func readDouble(_ name: String) -> Double? {
-        guard let (type, bytes) = readKey(name) else { return nil }
-        return SMCValueCodec.decodeNumeric(type: type, bytes: bytes)
+        guard let descriptor = keyDescriptor(for: name) else { return nil }
+        var input = SMCKeyData()
+        var output = SMCKeyData()
+        input.key = descriptor.fourCC
+        input.keyInfo.dataSize = descriptor.dataSize
+        input.data8 = kSMCReadKey
+
+        guard callSMC(input: &input, output: &output) == KERN_SUCCESS, output.result == 0 else {
+            return nil
+        }
+
+        var tuple = output.bytes
+        let count = min(Int(descriptor.dataSize), 32)
+        return withUnsafeBytes(of: &tuple) { raw in
+            let bounded = UnsafeRawBufferPointer(start: raw.baseAddress, count: count)
+            return SMCValueCodec.decodeNumeric(typeCode: descriptor.dataType, bytes: bounded)
+        }
     }
 
     private func readAllFans() -> [FanReading] {
-        guard let countVal = readDouble("FNum") else { return [] }
-        let count = Int(countVal)
-        guard count > 0, count <= 8 else { return [] }
+        let count: Int
+        if let cachedFanCount {
+            count = cachedFanCount
+        } else {
+            guard let countVal = readDouble("FNum") else { return [] }
+            let parsed = Int(countVal)
+            guard parsed > 0, parsed <= 8 else { return [] }
+            cachedFanCount = parsed
+            count = parsed
+        }
 
-        let manualMask: UInt16? = {
-            guard let (_, bytes) = readKey("FS! "), bytes.count >= 2 else { return nil }
-            return (UInt16(bytes[0]) << 8) | UInt16(bytes[1])
-        }()
+        let usesPerFanMode: Bool
+        if let cachedUsesPerFanMode {
+            usesPerFanMode = cachedUsesPerFanMode
+        } else {
+            let supportsPerFan = keyDescriptor(for: "F0Md") != nil
+            cachedUsesPerFanMode = supportsPerFan
+            usesPerFanMode = supportsPerFan
+        }
+
+        let manualMask: UInt16?
+        if usesPerFanMode {
+            manualMask = nil
+        } else if let (_, bytes) = readKey("FS! "), bytes.count >= 2 {
+            manualMask = (UInt16(bytes[0]) << 8) | UInt16(bytes[1])
+        } else {
+            manualMask = nil
+        }
 
         var readings: [FanReading] = []
+        readings.reserveCapacity(count)
         for idx in 0..<count {
             let current = readDouble("F\(idx)Ac") ?? 0
-            let minRPM = readDouble("F\(idx)Mn") ?? 1200
-            let maxRPM = readDouble("F\(idx)Mx") ?? 6000
+            let bounds: (min: Double, max: Double)
+            if let cachedBounds = cachedFanBounds[idx] {
+                bounds = cachedBounds
+            } else {
+                let minRPM = readDouble("F\(idx)Mn") ?? 1200
+                let maxRPM = readDouble("F\(idx)Mx") ?? 6000
+                bounds = (minRPM, maxRPM)
+                cachedFanBounds[idx] = bounds
+            }
             let target = readDouble("F\(idx)Tg") ?? current
 
             let isManual: Bool
-            if let mode = readDouble("F\(idx)Md") {
+            if usesPerFanMode, let mode = readDouble("F\(idx)Md") {
                 isManual = Int(mode) == 1
             } else if let mask = manualMask {
                 isManual = (mask & UInt16(1 << idx)) != 0
@@ -329,8 +428,8 @@ nonisolated final class SMCClient {
                     label: labels.label,
                     shortLabel: labels.shortLabel,
                     currentRPM: current,
-                    minRPM: minRPM,
-                    maxRPM: maxRPM,
+                    minRPM: bounds.min,
+                    maxRPM: bounds.max,
                     targetRPM: target,
                     isManual: isManual
                 )

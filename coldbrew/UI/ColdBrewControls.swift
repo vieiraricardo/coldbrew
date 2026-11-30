@@ -32,7 +32,8 @@ struct ColdBrewInteractiveButtonStyle: ButtonStyle {
                 return pressFillOpacity
             }
             if isHovering {
-                return hoverFillOpacity
+                let palette = ColdBrewTheme.palette(for: colorScheme)
+                return hoverFillOpacity + palette.hoverBrightnessLift
             }
             return 0
         }
@@ -46,7 +47,6 @@ struct ColdBrewInteractiveButtonStyle: ButtonStyle {
                         .fill(palette.interactiveOverlayBase.opacity(highlightOpacity))
                         .allowsHitTesting(false)
                 }
-                .brightness(isHovering && !configuration.isPressed ? palette.hoverBrightnessLift : 0)
                 .scaleEffect(configuration.isPressed ? pressScale : 1.0)
                 .opacity(configuration.isPressed ? 0.90 : 1.0)
                 .animation(.spring(response: 0.18, dampingFraction: 0.78), value: configuration.isPressed)
@@ -86,7 +86,8 @@ struct ColdBrewGhostButtonStyle: ButtonStyle {
                 return 0.13
             }
             if isHovering {
-                return 0.08
+                let palette = ColdBrewTheme.palette(for: colorScheme)
+                return 0.08 + palette.ghostHoverBrightnessLift * 0.5
             }
             return 0
         }
@@ -109,7 +110,6 @@ struct ColdBrewGhostButtonStyle: ButtonStyle {
                         }
                 }
                 .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .brightness(isHovering && !configuration.isPressed ? palette.ghostHoverBrightnessLift : 0)
                 .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
                 .opacity(configuration.isPressed ? 0.88 : 1.0)
                 .animation(.spring(response: 0.18, dampingFraction: 0.78), value: configuration.isPressed)
@@ -420,7 +420,6 @@ struct ColdBrewToggle: View {
                     .padding(isOn ? 2 : 3)
             }
             .frame(width: style.width, height: style.height)
-            .brightness(isHovering && !configuration.isPressed ? palette.hoverBrightnessLift : 0)
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .contentShape(Capsule())
             .animation(.spring(response: 0.22, dampingFraction: 0.80), value: isOn)
@@ -536,10 +535,19 @@ struct VisualEffectGlassBackground: NSViewRepresentable {
     }
 
     private func configure(_ view: NSVisualEffectView) {
-        let isDark = colorScheme == .dark
-        view.material = Self.material(for: colorScheme)
-        view.blendingMode = .behindWindow
-        view.state = .active
-        view.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        let targetMaterial = Self.material(for: colorScheme)
+        if view.material != targetMaterial {
+            view.material = targetMaterial
+        }
+        if view.blendingMode != .behindWindow {
+            view.blendingMode = .behindWindow
+        }
+        if view.state != .active {
+            view.state = .active
+        }
+        let targetAppearanceName: NSAppearance.Name = colorScheme == .dark ? .darkAqua : .aqua
+        if view.appearance?.name != targetAppearanceName {
+            view.appearance = NSAppearance(named: targetAppearanceName)
+        }
     }
 }
