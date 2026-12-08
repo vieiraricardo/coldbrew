@@ -4,7 +4,7 @@
 
 # Cold Brew
 
-Cold Brew is a macOS menu bar utility for reading AppleSMC thermal sensors, running proactive fan curves or fixed fan speeds, and keeping a Mac awake with native IOKit power assertions.
+Cold Brew is a macOS menu bar utility built to replace both `caffeinate` and Macs Fan Control in a single app — reading AppleSMC thermal sensors, running proactive fan curves or fixed fan speeds, and keeping a Mac awake with native IOKit power assertions.
 
 ## Features
 
