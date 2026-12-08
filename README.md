@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="coldbrew/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="128" height="128" alt="Cold Brew icon" />
+</p>
+
 # Cold Brew
 
 Cold Brew is a macOS menu bar utility for reading AppleSMC thermal sensors, running proactive fan curves or fixed fan speeds, and keeping a Mac awake with native IOKit power assertions.
