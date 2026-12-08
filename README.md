@@ -15,6 +15,12 @@ Cold Brew is a macOS menu bar utility for reading AppleSMC thermal sensors, runn
 - **Menu bar and Preferences.** Configure **System**, **Light**, or **Dark** appearance, menu bar readouts (temperature, compact or full RPM, Keep Awake indicator), launch at macOS login, Smart curve hysteresis (40 to 150 RPM deadband) and idle behavior below the start temperature, and global shortcuts (`⌃⌥C` to toggle Keep Awake and `⌃⌥F` to open the Cold Brew window by default).
 - **Automatic localization.** Follows the macOS system language via `coldbrew/Localizable.xcstrings`. Primary languages starting with `pt` load Brazilian Portuguese (`pt-BR`), while English and all other languages fall back to English (`en`).
 
+## Screenshots
+
+| Smart mode | Custom mode | Temperature sensors |
+| :---: | :---: | :---: |
+| <img src="screenshots/main-window.png" width="260" alt="Cold Brew Smart mode" /> | <img src="screenshots/custom-mode.png" width="260" alt="Cold Brew Custom mode" /> | <img src="screenshots/sensors.png" width="260" alt="Cold Brew Temperature Sensors" /> |
+
 ## Requirements
 
 - macOS 27.0 or later (`MACOSX_DEPLOYMENT_TARGET = 27.0` in `coldbrew.xcodeproj/project.pbxproj`).
